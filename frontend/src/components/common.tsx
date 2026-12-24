@@ -1,4 +1,4 @@
-import { CircleAlert, Inbox, Layers3, Search } from "lucide-react"
+import { CircleAlert, Inbox, Search } from "lucide-react"
 import type { ReactNode } from "react"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import {
@@ -57,13 +57,19 @@ export function UserAvatar({
 
 export function Brand({ slogan = true }: { slogan?: boolean }) {
   return (
-    <div className="flex items-center gap-2.5">
-      <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-brand text-brand-foreground">
-        <Layers3 aria-hidden className="size-5" />
+    <div className="flex items-center gap-2">
+      <span
+        aria-hidden="true"
+        className="grid size-9.5 shrink-0 place-items-center rounded-lg border border-logo-border bg-logo text-base leading-none font-bold tracking-[-0.04em] text-logo-foreground shadow-logo select-none"
+      >
+        UN
       </span>
       <div className="min-w-0">
-        <div className="text-base leading-tight font-bold tracking-tight whitespace-nowrap">
-          Un<span className="text-muted-foreground line-through">bloated</span>{" "}
+        <div className="text-[17px] leading-[1.15] font-bold tracking-tight whitespace-nowrap">
+          <span className="sr-only">Un</span>
+          <span className="relative mx-px inline-block rounded-[4px] bg-tone-violet px-1 font-medium tracking-normal text-tone-violet-foreground after:pointer-events-none after:absolute after:inset-x-0.5 after:top-[55%] after:h-[1.5px] after:rounded-[1px] after:bg-brand">
+            bloated
+          </span>{" "}
           Jira
         </div>
         {slogan && (

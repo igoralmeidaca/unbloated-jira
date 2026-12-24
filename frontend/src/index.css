@@ -38,6 +38,10 @@
   --color-brand: var(--brand);
   --color-brand-foreground: var(--brand-foreground);
   --color-brand-soft: var(--brand-soft);
+  --color-logo: var(--logo);
+  --color-logo-foreground: var(--logo-foreground);
+  --color-logo-border: var(--logo-border);
+  --shadow-logo: var(--logo-shadow);
   --color-violet: var(--violet);
   --color-lavender: var(--lavender);
   --color-mint: var(--mint);
@@ -116,6 +120,10 @@
   --brand: #6e5bf0;
   --brand-foreground: #fff;
   --brand-soft: #efecfe;
+  --logo: #fff;
+  --logo-foreground: #18181b;
+  --logo-border: #d4d4cc;
+  --logo-shadow: 0 2px 0 #d8d8d0, 0 2px 4px rgb(24 24 27 / 0.06);
   --violet: #6e5bf0;
   --lavender: #e7e3fd;
   --mint: #ddf3e6;
@@ -181,6 +189,10 @@
   --brand: #8b7bf7;
   --brand-foreground: #fff;
   --brand-soft: #8b7bf729;
+  --logo: #08080a;
+  --logo-foreground: #fafafa;
+  --logo-border: #32323a;
+  --logo-shadow: 0 2px 0 #26262d, 0 2px 6px rgb(0 0 0 / 0.5);
   --violet: #8b7bf7;
   --lavender: #8b7bf738;
   --mint: #4fc98f2e;
