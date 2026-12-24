@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query"
-import { Check, ChevronDown, Settings } from "lucide-react"
+import { Check, ChevronDown, Pin, Settings } from "lucide-react"
 import { useState } from "react"
 import { toast } from "sonner"
 import { Failure, LoadingRows, SearchBox } from "@/components/common"
@@ -309,7 +309,19 @@ function TimeTrackingSettings({
   )
 }
 
-export function TimeTracking({ detail }: { detail: IssueDetail }) {
+export function TimeTracking({
+  detail,
+  pinned = true,
+  pinDisabled = false,
+  onTogglePin,
+  className,
+}: {
+  detail: IssueDetail
+  pinned?: boolean
+  pinDisabled?: boolean
+  onTogglePin?: () => void
+  className?: string
+}) {
   const { issue } = detail
   const { preferences, save } = usePreferences()
   const [open, setOpen] = useState(false)
@@ -357,7 +369,7 @@ export function TimeTracking({ detail }: { detail: IssueDetail }) {
   return (
     <section
       aria-labelledby="issue-time-tracking-heading"
-      className="min-w-0 rounded-2xl border bg-tray p-1.5"
+      className={cn("min-w-0 rounded-2xl border bg-tray p-1.5", className)}
     >
       <header className="flex min-w-0 items-center justify-between gap-2 px-2 py-1">
         <h2
@@ -366,56 +378,77 @@ export function TimeTracking({ detail }: { detail: IssueDetail }) {
         >
           Time tracking
         </h2>
-        <Sheet open={open} onOpenChange={setOpen}>
-          <SheetTrigger asChild>
+        <div className="flex items-center gap-0.5">
+          {onTogglePin && (
             <Button
-              variant="ghost"
+              variant={pinned ? "brandSoft" : "ghost"}
               size="icon-xs"
-              aria-label="Configure time tracking fields"
-              title="Configure time tracking fields"
+              aria-label={
+                pinned
+                  ? "Unpin time tracking card while scrolling"
+                  : "Pin time tracking card while scrolling"
+              }
+              title={pinned ? "Unpin while scrolling" : "Pin while scrolling"}
+              aria-pressed={pinned}
+              disabled={pinDisabled}
+              onClick={onTogglePin}
             >
-              <Settings />
+              <Pin
+                className={pinned ? "fill-current" : "text-muted-foreground"}
+              />
             </Button>
-          </SheetTrigger>
-          <SheetContent className="overflow-y-auto sm:max-w-md">
-            <SheetHeader>
-              <SheetTitle>Time tracking fields</SheetTitle>
-              <SheetDescription>
-                Choose the estimate and logged time fields used to compute
-                remaining time.
-              </SheetDescription>
-            </SheetHeader>
-            <div className="px-4 pb-5">
-              {fields.isError && <Failure error={fields.error} />}
-              {fields.isPending && <LoadingRows count={3} />}
-              {fields.data && (
-                <TimeTrackingSettings
-                  key={`${estimateField}:${spentField}`}
-                  estimateField={estimateField}
-                  spentField={spentField}
-                  fields={fields.data}
-                  saving={save.isPending}
-                  onSave={(nextEstimate, nextSpent) => {
-                    save.mutate(
-                      {
-                        timeTracking: {
-                          estimateField: nextEstimate,
-                          spentField: nextSpent,
+          )}
+          <Sheet open={open} onOpenChange={setOpen}>
+            <SheetTrigger asChild>
+              <Button
+                variant="ghost"
+                size="icon-xs"
+                aria-label="Configure time tracking fields"
+                title="Configure time tracking fields"
+              >
+                <Settings />
+              </Button>
+            </SheetTrigger>
+            <SheetContent className="overflow-y-auto sm:max-w-md">
+              <SheetHeader>
+                <SheetTitle>Time tracking fields</SheetTitle>
+                <SheetDescription>
+                  Choose the estimate and logged time fields used to compute
+                  remaining time.
+                </SheetDescription>
+              </SheetHeader>
+              <div className="px-4 pb-5">
+                {fields.isError && <Failure error={fields.error} />}
+                {fields.isPending && <LoadingRows count={3} />}
+                {fields.data && (
+                  <TimeTrackingSettings
+                    key={`${estimateField}:${spentField}`}
+                    estimateField={estimateField}
+                    spentField={spentField}
+                    fields={fields.data}
+                    saving={save.isPending}
+                    onSave={(nextEstimate, nextSpent) => {
+                      save.mutate(
+                        {
+                          timeTracking: {
+                            estimateField: nextEstimate,
+                            spentField: nextSpent,
+                          },
                         },
-                      },
-                      {
-                        onSuccess: () => {
-                          toast.success("Time tracking fields saved")
-                          setOpen(false)
-                        },
-                      }
-                    )
-                  }}
-                />
-              )}
-            </div>
-          </SheetContent>
-        </Sheet>
+                        {
+                          onSuccess: () => {
+                            toast.success("Time tracking fields saved")
+                            setOpen(false)
+                          },
+                        }
+                      )
+                    }}
+                  />
+                )}
+              </div>
+            </SheetContent>
+          </Sheet>
+        </div>
       </header>
       <div className="flex flex-col gap-4 rounded-xl border bg-card p-4">
         <TimeDonut

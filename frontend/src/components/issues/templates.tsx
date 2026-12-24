@@ -15,7 +15,7 @@ import {
 } from "@dnd-kit/sortable"
 import { CSS } from "@dnd-kit/utilities"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { GripVertical, Settings, X } from "lucide-react"
+import { GripVertical, Pin, Settings, X } from "lucide-react"
 import { useState } from "react"
 import { toast } from "sonner"
 import {
@@ -45,6 +45,7 @@ import {
 } from "@/components/ui/sheet"
 import { Spinner } from "@/components/ui/spinner"
 import { api } from "@/lib/api"
+import { cn } from "@/lib/utils"
 import { metaQuery, templatesQuery } from "@/hooks/use-data"
 import { usePreferences } from "@/hooks/use-preferences"
 import type { FieldDef, IssueDetail, Templates } from "@/lib/types"
@@ -274,7 +275,19 @@ export function TemplateEditor({
   )
 }
 
-export function Properties({ detail }: { detail: IssueDetail }) {
+export function Properties({
+  detail,
+  pinned = true,
+  pinDisabled = false,
+  onTogglePin,
+  className,
+}: {
+  detail: IssueDetail
+  pinned?: boolean
+  pinDisabled?: boolean
+  onTogglePin?: () => void
+  className?: string
+}) {
   const { issue } = detail
   const issueType = issue.fields.issuetype?.name
   const templates = useQuery(templatesQuery)
@@ -305,7 +318,7 @@ export function Properties({ detail }: { detail: IssueDetail }) {
   return (
     <section
       aria-labelledby="issue-properties-heading"
-      className="min-w-0 rounded-2xl border bg-tray p-1.5"
+      className={cn("min-w-0 rounded-2xl border bg-tray p-1.5", className)}
     >
       <header className="flex min-w-0 items-center justify-between gap-2 px-2 py-1">
         <h2
@@ -314,55 +327,81 @@ export function Properties({ detail }: { detail: IssueDetail }) {
         >
           Properties
         </h2>
-        <Sheet open={open} onOpenChange={setOpen}>
-          <SheetTrigger asChild>
+        <div className="flex items-center gap-0.5">
+          {onTogglePin && (
             <Button
-              variant="ghost"
+              variant={pinned ? "brandSoft" : "ghost"}
               size="icon-xs"
-              aria-label="Customize properties"
-              title="Customize properties"
+              aria-label={
+                pinned
+                  ? "Unpin properties card while scrolling"
+                  : "Pin properties card while scrolling"
+              }
+              title={pinned ? "Unpin while scrolling" : "Pin while scrolling"}
+              aria-pressed={pinned}
+              disabled={pinDisabled}
+              onClick={onTogglePin}
             >
-              <Settings />
+              <Pin
+                className={pinned ? "fill-current" : "text-muted-foreground"}
+              />
             </Button>
-          </SheetTrigger>
-          <SheetContent className="overflow-hidden sm:max-w-md">
-            <SheetHeader>
-              <SheetTitle>Customize properties</SheetTitle>
-              <SheetDescription>
-                Choose a template and reorder fields for this issue type.
-              </SheetDescription>
-            </SheetHeader>
-            <div className="flex min-h-0 flex-1 flex-col px-4 pb-5">
-              {fields.isError && <Failure error={fields.error} />}
-              {(fields.isPending || templates.isPending) && (
-                <LoadingRows count={4} />
-              )}
-              {fields.data && templates.data && (
-                <TemplateEditor
-                  key={`${issueType ?? ""}:${activeScope}`}
-                  initial={issueType}
-                  activeScope={activeScope}
-                  issueTypes={
-                    meta.data?.issueTypes.map((item) => item.name) ?? []
-                  }
-                  templates={templates.data}
-                  fields={fields.data}
-                  onApplyScope={
-                    issueType
-                      ? (nextScope) =>
-                          savePreferences.mutateAsync({
-                            issueTemplates: { [issueType]: nextScope },
-                          })
-                      : undefined
-                  }
-                  onSave={() => setOpen(false)}
-                />
-              )}
-            </div>
-          </SheetContent>
-        </Sheet>
+          )}
+          <Sheet open={open} onOpenChange={setOpen}>
+            <SheetTrigger asChild>
+              <Button
+                variant="ghost"
+                size="icon-xs"
+                aria-label="Customize properties"
+                title="Customize properties"
+              >
+                <Settings />
+              </Button>
+            </SheetTrigger>
+            <SheetContent className="overflow-hidden sm:max-w-md">
+              <SheetHeader>
+                <SheetTitle>Customize properties</SheetTitle>
+                <SheetDescription>
+                  Choose a template and reorder fields for this issue type.
+                </SheetDescription>
+              </SheetHeader>
+              <div className="flex min-h-0 flex-1 flex-col px-4 pb-5">
+                {fields.isError && <Failure error={fields.error} />}
+                {(fields.isPending || templates.isPending) && (
+                  <LoadingRows count={4} />
+                )}
+                {fields.data && templates.data && (
+                  <TemplateEditor
+                    key={`${issueType ?? ""}:${activeScope}`}
+                    initial={issueType}
+                    activeScope={activeScope}
+                    issueTypes={
+                      meta.data?.issueTypes.map((item) => item.name) ?? []
+                    }
+                    templates={templates.data}
+                    fields={fields.data}
+                    onApplyScope={
+                      issueType
+                        ? (nextScope) =>
+                            savePreferences.mutateAsync({
+                              issueTemplates: { [issueType]: nextScope },
+                            })
+                        : undefined
+                    }
+                    onSave={() => setOpen(false)}
+                  />
+                )}
+              </div>
+            </SheetContent>
+          </Sheet>
+        </div>
       </header>
-      <div className="rounded-xl border bg-card p-3">
+      <div
+        className={cn(
+          "rounded-xl border bg-card p-3",
+          pinned && "lg:max-h-[calc(100svh-10rem)] lg:overflow-y-auto"
+        )}
+      >
         {templates.isPending && <LoadingRows count={5} />}
         {templates.isError && <Failure error={templates.error} />}
         {templates.data && !propertyFields.length && (

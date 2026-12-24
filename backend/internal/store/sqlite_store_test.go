@@ -240,4 +240,15 @@ func TestPreferenceWidthValidation(t *testing.T) {
 	if _, err := db.SavePreferences(ctx, "alice", PreferenceUpdate{TimeTracking: &TimeTrackingPreference{EstimateField: "", SpentField: "timespent"}}); !errors.Is(err, ErrInvalid) {
 		t.Fatalf("accepted empty time tracking field: %v", err)
 	}
+	if !updated.GroupByStatus || !updated.PinnedDetailCards.Properties || !updated.PinnedDetailCards.TimeTracking {
+		t.Fatalf("expected default groupByStatus and pinnedDetailCards true: %+v", updated)
+	}
+	disabled := false
+	toggled, err := db.SavePreferences(ctx, "alice", PreferenceUpdate{
+		GroupByStatus:     &disabled,
+		PinnedDetailCards: &PinnedDetailCardsUpdate{Properties: &disabled},
+	})
+	if err != nil || toggled.GroupByStatus || toggled.PinnedDetailCards.Properties || !toggled.PinnedDetailCards.TimeTracking {
+		t.Fatalf("partial toggle of groupByStatus/pinnedDetailCards failed: %+v %v", toggled, err)
+	}
 }

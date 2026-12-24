@@ -8,8 +8,9 @@ import {
   CircleDot,
   Minus,
   ChevronsUpDown,
+  Settings,
 } from "lucide-react"
-import { useRef, useState } from "react"
+import { Fragment, useRef, useState } from "react"
 import { Link } from "react-router-dom"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -20,8 +21,15 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
+import { Field, FieldGroup, FieldLabel } from "@/components/ui/field"
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Spinner } from "@/components/ui/spinner"
+import { Switch } from "@/components/ui/switch"
 import {
   Table,
   TableBody,
@@ -45,7 +53,7 @@ import {
   toneText,
   type Tone,
 } from "./issue-tones"
-import { Nothing, UserAvatar } from "@/components/common"
+import { Nothing, SearchBox, UserAvatar } from "@/components/common"
 import { detailQuery, transitionQuery, useTransition } from "@/hooks/use-data"
 import type { Issue, JiraUser, Status, Transition } from "@/lib/types"
 import { cn, relativeTime } from "@/lib/utils"
@@ -370,14 +378,74 @@ function ColumnResizeHandle({
   )
 }
 
+function TableSettings({
+  groupByStatus,
+  disabled,
+  onToggleGroup,
+}: {
+  groupByStatus: boolean
+  disabled: boolean
+  onToggleGroup: (value: boolean) => void
+}) {
+  return (
+    <Popover>
+      <PopoverTrigger asChild>
+        <Button
+          variant="outline"
+          size="sm"
+          aria-label="Table settings"
+          title="Table settings"
+        >
+          <Settings data-icon="inline-start" />
+          Settings
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent align="end" className="w-60">
+        <FieldGroup className="gap-3">
+          <Field
+            orientation="horizontal"
+            className="justify-between"
+            data-disabled={disabled || undefined}
+          >
+            <FieldLabel htmlFor="table-group-by-status">
+              Group by status
+            </FieldLabel>
+            <Switch
+              id="table-group-by-status"
+              checked={groupByStatus}
+              disabled={disabled}
+              onCheckedChange={onToggleGroup}
+            />
+          </Field>
+        </FieldGroup>
+      </PopoverContent>
+    </Popover>
+  )
+}
+
+function statusCategoryOrder(status?: Status) {
+  const key = status?.statusCategory?.key
+  if (key === "indeterminate") return 0
+  if (key === "new") return 1
+  if (key === "done") return 2
+  return 3
+}
+
 export function IssueTable({
   issues,
   loading,
   message = "No issues match this view",
+  filter,
 }: {
   issues?: Issue[]
   loading?: boolean
   message?: string
+  filter?: {
+    value: string
+    onChange: (value: string) => void
+    label?: string
+    placeholder?: string
+  }
 }) {
   const client = useQueryClient()
   const { preferences, save } = usePreferences()
@@ -387,11 +455,15 @@ export function IssueTable({
     column: ColumnID
     direction: "ascending" | "descending"
   }>()
+  const [collapsedGroups, setCollapsedGroups] = useState<Set<string>>(
+    () => new Set()
+  )
   const [resize, setResize] = useState<{
     column: ColumnID
     widths: Record<string, number>
   }>()
   const configured = preferences.data?.columns
+  const groupByStatus = preferences.data?.groupByStatus ?? true
   const order = Array.from(
     new Set([...(configured?.order ?? []), ...defaultOrder])
   ).filter((id): id is ColumnID => defaultOrder.includes(id as ColumnID))
@@ -481,16 +553,81 @@ export function IssueTable({
     )
   }
 
+  const statusGroups = (() => {
+    if (!groupByStatus || !rows?.length) return undefined
+    const map = new Map<string, { status?: Status; label: string; issues: Issue[] }>()
+    for (const issue of rows) {
+      const label = issue.fields.status?.name ?? "No status"
+      const existing = map.get(label)
+      if (existing) existing.issues.push(issue)
+      else map.set(label, { status: issue.fields.status, label, issues: [issue] })
+    }
+    const list = Array.from(map.values())
+    if (sort?.column === "status") {
+      list.sort(
+        (a, b) =>
+          alphabetical(a.label, b.label) *
+          (sort.direction === "ascending" ? 1 : -1)
+      )
+    } else {
+      list.sort(
+        (a, b) =>
+          statusCategoryOrder(a.status) - statusCategoryOrder(b.status) ||
+          alphabetical(a.label, b.label)
+      )
+    }
+    return list
+  })()
+
+  function toggleGroup(label: string) {
+    setCollapsedGroups((old) => {
+      const next = new Set(old)
+      if (next.has(label)) next.delete(label)
+      else next.add(label)
+      return next
+    })
+  }
+
+  function renderIssueRow(issue: Issue) {
+    const prefetch = () => void client.prefetchQuery(detailQuery(issue.key))
+    return (
+      <TableRow key={issue.key} onMouseEnter={prefetch}>
+        {columns.map((column) => (
+          <TableCell key={column} className="overflow-hidden px-3">
+            <IssueCell issue={issue} column={column} prefetch={prefetch} />
+          </TableCell>
+        ))}
+      </TableRow>
+    )
+  }
+
   return (
     <>
-      <div className="flex justify-end border-b px-3 py-2">
-        <ColumnsPicker
-          order={order}
-          hidden={hidden}
-          widths={storedWidths}
-          disabled={disabled || Boolean(resize)}
-          save={(columns) => save.mutate({ columns })}
-        />
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b px-3 py-2">
+        {filter && (
+          <FieldGroup className="w-full sm:w-64">
+            <SearchBox
+              label={filter.label ?? "Filter issues"}
+              placeholder={filter.placeholder ?? "Filter issues…"}
+              value={filter.value}
+              onChange={filter.onChange}
+            />
+          </FieldGroup>
+        )}
+        <div className="ml-auto flex items-center gap-2">
+          <TableSettings
+            groupByStatus={groupByStatus}
+            disabled={disabled}
+            onToggleGroup={(value) => save.mutate({ groupByStatus: value })}
+          />
+          <ColumnsPicker
+            order={order}
+            hidden={hidden}
+            widths={storedWidths}
+            disabled={disabled || Boolean(resize)}
+            save={(columns) => save.mutate({ columns })}
+          />
+        </div>
       </div>
       <Table ref={tableRef} className="w-full table-fixed">
         <colgroup>
@@ -596,23 +733,53 @@ export function IssueTable({
             </TableRow>
           )}
           {!loading &&
-            rows?.map((issue) => {
-              const prefetch = () =>
-                void client.prefetchQuery(detailQuery(issue.key))
+            statusGroups &&
+            statusGroups.map((group) => {
+              const collapsed = collapsedGroups.has(group.label)
+              const tone = statusTone(
+                group.status?.name,
+                group.status?.statusCategory
+              )
+              const StatusIcon =
+                tone === "green"
+                  ? CheckCircle2
+                  : tone === "gray"
+                    ? Circle
+                    : CircleDot
               return (
-                <TableRow key={issue.key} onMouseEnter={prefetch}>
-                  {columns.map((column) => (
-                    <TableCell key={column} className="overflow-hidden px-3">
-                      <IssueCell
-                        issue={issue}
-                        column={column}
-                        prefetch={prefetch}
-                      />
+                <Fragment key={group.label}>
+                  <TableRow className="bg-tray/70 hover:bg-tray/70">
+                    <TableCell
+                      colSpan={columns.length}
+                      className="h-9 px-3 py-0"
+                    >
+                      <button
+                        type="button"
+                        aria-expanded={!collapsed}
+                        onClick={() => toggleGroup(group.label)}
+                        className="-ml-1 flex max-w-full items-center gap-2 rounded-lg px-1 py-1 text-sm font-medium hover:bg-muted"
+                      >
+                        <ChevronDown
+                          className={cn(
+                            "size-3.5 shrink-0 text-muted-foreground transition-transform",
+                            collapsed && "-rotate-90"
+                          )}
+                        />
+                        <StatusIcon
+                          className={cn("size-3.5 shrink-0", toneText[tone])}
+                        />
+                        <span className="truncate">{group.label}</span>
+                        <span className="text-xs font-normal text-subtle-foreground tabular-nums">
+                          {group.issues.length}
+                        </span>
+                      </button>
                     </TableCell>
-                  ))}
-                </TableRow>
+                  </TableRow>
+                  {!collapsed && group.issues.map(renderIssueRow)}
+                </Fragment>
               )
             })}
+          {!loading && !statusGroups && rows?.map(renderIssueRow)}
         </TableBody>
       </Table>
     </>

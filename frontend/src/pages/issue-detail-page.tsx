@@ -45,8 +45,10 @@ import { Spinner } from "@/components/ui/spinner"
 import { Textarea } from "@/components/ui/textarea"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { detailQuery, useIssueUpdate, viewerQuery } from "@/hooks/use-data"
+import { usePreferences } from "@/hooks/use-preferences"
 import { rememberIssue } from "@/components/layout/command-search"
 import type { IssueDetail, JiraUser } from "@/lib/types"
+import { cn } from "@/lib/utils"
 
 export function IssueDetailPage() {
   const { key = "" } = useParams()
@@ -126,7 +128,15 @@ function IssueContent({
   const [description, setDescription] = useState<string>()
   const [tab, setTab] = useState("comments")
   const update = useIssueUpdate(issue.key)
+  const { preferences, save: savePreferences } = usePreferences()
   const fields = issue.fields
+  const pinDisabled = !preferences.isSuccess || savePreferences.isPending
+  const pinnedProperties =
+    preferences.data?.pinnedDetailCards?.properties ?? true
+  const pinnedTimeTracking =
+    preferences.data?.pinnedDetailCards?.timeTracking ?? true
+  const bothPinned = pinnedProperties && pinnedTimeTracking
+  const singlePinned = pinnedProperties !== pinnedTimeTracking
   async function copyKey() {
     try {
       await navigator.clipboard.writeText(issue.key)
@@ -390,9 +400,46 @@ function IssueContent({
           </CardContent>
         </Card>
       </div>
-      <aside className="flex min-w-0 flex-col gap-4 self-start lg:sticky lg:top-4 lg:col-start-2 lg:row-span-2 lg:row-start-1">
-        <Properties detail={detail} />
-        <TimeTracking detail={detail} />
+      <aside
+        className={cn(
+          "flex min-w-0 flex-col gap-4 lg:col-start-2 lg:row-span-2 lg:row-start-1",
+          bothPinned
+            ? "self-start lg:sticky lg:top-4"
+            : singlePinned
+              ? "lg:self-stretch"
+              : "self-start"
+        )}
+      >
+        <Properties
+          detail={detail}
+          pinned={pinnedProperties}
+          pinDisabled={pinDisabled}
+          className={
+            pinnedProperties && !pinnedTimeTracking
+              ? "z-10 lg:sticky lg:top-4"
+              : undefined
+          }
+          onTogglePin={() =>
+            savePreferences.mutate({
+              pinnedDetailCards: { properties: !pinnedProperties },
+            })
+          }
+        />
+        <TimeTracking
+          detail={detail}
+          pinned={pinnedTimeTracking}
+          pinDisabled={pinDisabled}
+          className={
+            !pinnedProperties && pinnedTimeTracking
+              ? "lg:sticky lg:top-4"
+              : undefined
+          }
+          onTogglePin={() =>
+            savePreferences.mutate({
+              pinnedDetailCards: { timeTracking: !pinnedTimeTracking },
+            })
+          }
+        />
       </aside>
     </div>
   )

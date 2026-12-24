@@ -12,12 +12,23 @@ export interface TimeTrackingPreference {
   estimateField: string
   spentField: string
 }
+export interface PinnedDetailCards {
+  properties: boolean
+  timeTracking: boolean
+}
 export interface Preferences {
   columns: TableColumns
   pinnedBoards: string[]
   boardViews: Record<string, BoardView>
   issueTemplates: Record<string, string>
   timeTracking: TimeTrackingPreference
+  groupByStatus: boolean
+  pinnedDetailCards: PinnedDetailCards
+}
+export type PreferenceUpdate = Partial<
+  Omit<Preferences, "pinnedDetailCards">
+> & {
+  pinnedDetailCards?: Partial<PinnedDetailCards>
 }
 const key = ["preferences"]
 
@@ -30,7 +41,7 @@ export function usePreferences() {
   })
   const save = useMutation({
     scope: { id: "workspace-preferences" },
-    mutationFn: async (change: Partial<Preferences>) => {
+    mutationFn: async (change: PreferenceUpdate) => {
       await client.cancelQueries({ queryKey: key })
       return api<Preferences>("/preferences", "PUT", change)
     },

@@ -3,7 +3,7 @@ import { usePageTitle } from "@/hooks/use-page-title"
 import { useQuery } from "@tanstack/react-query"
 import { ArrowUp, Circle, CircleDot, Inbox } from "lucide-react"
 import { useState } from "react"
-import { Failure, Heading, SearchBox } from "@/components/common"
+import { Failure, Heading } from "@/components/common"
 import { IssueTable } from "@/components/issues/issue-list"
 import { Badge } from "@/components/ui/badge"
 import {
@@ -13,7 +13,6 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card"
-import { FieldGroup } from "@/components/ui/field"
 import { Skeleton } from "@/components/ui/skeleton"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { api } from "@/lib/api"
@@ -135,17 +134,18 @@ export function DashboardPage() {
                 </ToggleGroupItem>
               ))}
             </ToggleGroup>
-            <FieldGroup className="w-full sm:w-64">
-              <SearchBox
-                label="Filter assigned issues"
-                placeholder="Filter issues…"
-                value={text}
-                onChange={setText}
-              />
-            </FieldGroup>
           </div>
           <div className="overflow-hidden rounded-lg border">
-            <IssueTable issues={issues} loading={query.isPending} />
+            <IssueTable
+              issues={issues}
+              loading={query.isPending}
+              filter={{
+                value: text,
+                onChange: setText,
+                label: "Filter assigned issues",
+                placeholder: "Filter issues…",
+              }}
+            />
           </div>
         </CardContent>
       </Card>
