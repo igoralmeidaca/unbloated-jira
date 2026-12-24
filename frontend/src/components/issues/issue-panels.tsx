@@ -1,6 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import {
-  Activity as ActivityIcon,
   ArrowUpRight,
   Download,
   File,
@@ -8,10 +7,10 @@ import {
   Pencil,
   Trash2,
 } from "lucide-react"
-import { useState } from "react"
+import { useState, type ReactNode } from "react"
 import { Link } from "react-router-dom"
 import { toast } from "sonner"
-import { Failure, LoadingRows, Nothing } from "@/components/common"
+import { Failure, LoadingRows, Nothing, UserAvatar } from "@/components/common"
 import {
   AlertDialog,
   AlertDialogAction,
@@ -22,7 +21,6 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
-import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
@@ -50,7 +48,7 @@ import type {
   IssuePage,
   JiraUser,
 } from "@/lib/types"
-import { initials, relativeTime } from "@/lib/utils"
+import { relativeTime } from "@/lib/utils"
 import { ADF, plainText } from "./adf"
 import { StatusBadge } from "./issue-list"
 
@@ -221,33 +219,38 @@ export function LinkedItems({
   )
 }
 
-function Author({ person, date }: { person?: JiraUser; date: string }) {
-  const name = person?.displayName ?? "Jira user"
+function Timeline({ children }: { children: ReactNode }) {
   return (
-    <div className="flex min-w-0 flex-1 items-center gap-2">
-      <Avatar size="sm">
-        <AvatarFallback>{initials(name)}</AvatarFallback>
-      </Avatar>
-      <strong className="truncate text-sm font-medium">{name}</strong>
-      <time
-        className="text-xs whitespace-nowrap text-muted-foreground"
-        dateTime={date}
-        title={new Date(date).toLocaleString()}
-      >
-        {relativeTime(date)}
-      </time>
+    <div className="relative">
+      <span
+        aria-hidden
+        className="absolute top-2 bottom-2 left-[11px] w-px bg-border"
+      />
+      <ol className="relative flex flex-col gap-4">{children}</ol>
     </div>
+  )
+}
+
+function TimelineTime({ date }: { date: string }) {
+  return (
+    <time
+      className="shrink-0 text-xs whitespace-nowrap text-muted-foreground tabular-nums"
+      dateTime={date}
+      title={new Date(date).toLocaleString()}
+    >
+      {relativeTime(date)}
+    </time>
   )
 }
 
 export function CommentsPanel({
   issueKey,
-  accountId,
+  currentUser,
   attachments,
   mediaIds,
 }: {
   issueKey: string
-  accountId?: string
+  currentUser: JiraUser
   attachments?: Attachment[]
   mediaIds?: Record<string, string>
 }) {
@@ -313,12 +316,25 @@ export function CommentsPanel({
   return (
     <div className="flex flex-col gap-5">
       <form
+        className="flex items-start gap-3"
+        onKeyDown={(event) => {
+          if (
+            event.key === "Enter" &&
+            (event.metaKey || event.ctrlKey) &&
+            !event.nativeEvent.isComposing
+          ) {
+            event.preventDefault()
+            event.currentTarget.requestSubmit()
+          }
+        }}
         onSubmit={(event) => {
           event.preventDefault()
-          if (text.trim()) mutation.mutate({ id: edit?.id })
+          if (text.trim() && !mutation.isPending)
+            mutation.mutate({ id: edit?.id })
         }}
       >
-        <FieldGroup className="gap-3">
+        <UserAvatar user={currentUser} size="sm" className="mt-1" />
+        <FieldGroup className="min-w-0 flex-1 gap-2 rounded-2xl bg-input/50 p-2 focus-within:ring-3 focus-within:ring-ring/30">
           <Field>
             <FieldLabel htmlFor="comment-text">
               {edit
@@ -338,7 +354,7 @@ export function CommentsPanel({
               onChange={setDraft}
             />
             <FieldDescription>
-              Use Markdown for formatting and type @ to mention a Jira user.
+              Markdown and @mentions supported. Use ⌘/Ctrl+Enter to post.
             </FieldDescription>
           </Field>
           <Field orientation="horizontal">
@@ -357,63 +373,77 @@ export function CommentsPanel({
       {query.isPending && <LoadingRows count={3} />}
       {query.isError && <Failure error={query.error} />}
       {query.data?.comments.length === 0 && <Nothing title="No comments yet" />}
-      {query.data?.comments.map((comment) => (
-        <article
-          key={comment.id}
-          className="flex flex-col gap-3 rounded-lg border p-3 sm:p-4"
-        >
-          <div className="flex flex-wrap items-center gap-1">
-            <Author person={comment.author} date={comment.created} />
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => {
-                setEdit(undefined)
-                setReply(comment)
-                setDraft(emptyDraft)
-                requestAnimationFrame(() =>
-                  document.getElementById("comment-text")?.focus()
-                )
-              }}
-            >
-              <MessageSquareReply data-icon="inline-start" />
-              Reply
-            </Button>
-            {accountId && accountId === comment.author?.accountId && (
-              <>
-                <Button
-                  size="icon-sm"
-                  variant="ghost"
-                  aria-label="Edit comment"
-                  onClick={() => {
-                    setReply(undefined)
-                    setEdit(comment)
-                    setDraft(editCommentDraft(comment.body))
-                    requestAnimationFrame(() =>
-                      document.getElementById("comment-text")?.focus()
-                    )
-                  }}
-                >
-                  <Pencil />
-                </Button>
-                <Button
-                  size="icon-sm"
-                  variant="ghost"
-                  aria-label="Delete comment"
-                  onClick={() => setRemove(comment)}
-                >
-                  <Trash2 />
-                </Button>
-              </>
-            )}
-          </div>
-          <ADF
-            document={comment.body}
-            attachments={attachments}
-            mediaIds={commentMediaIds}
-          />
-        </article>
-      ))}
+      {!!query.data?.comments.length && (
+        <Timeline>
+          {query.data.comments.map((comment) => (
+            <li key={comment.id} className="relative flex gap-3">
+              <UserAvatar
+                user={comment.author}
+                size="sm"
+                className="relative ring-4 ring-card"
+              />
+              <div className="flex min-w-0 flex-1 flex-col gap-2 rounded-2xl rounded-tl-md border bg-tray px-3.5 py-2.5">
+                <div className="flex flex-wrap items-center gap-1">
+                  <strong className="mr-1 min-w-0 truncate text-xs font-medium">
+                    {comment.author?.displayName ?? "Jira user"}
+                  </strong>
+                  <TimelineTime date={comment.created} />
+                  <div className="ml-auto flex items-center gap-1">
+                    <Button
+                      variant="ghost"
+                      size="xs"
+                      onClick={() => {
+                        setEdit(undefined)
+                        setReply(comment)
+                        setDraft(emptyDraft)
+                        requestAnimationFrame(() =>
+                          document.getElementById("comment-text")?.focus()
+                        )
+                      }}
+                    >
+                      <MessageSquareReply data-icon="inline-start" />
+                      Reply
+                    </Button>
+                    {currentUser.accountId &&
+                      currentUser.accountId === comment.author?.accountId && (
+                        <>
+                          <Button
+                            size="icon-sm"
+                            variant="ghost"
+                            aria-label="Edit comment"
+                            onClick={() => {
+                              setReply(undefined)
+                              setEdit(comment)
+                              setDraft(editCommentDraft(comment.body))
+                              requestAnimationFrame(() =>
+                                document.getElementById("comment-text")?.focus()
+                              )
+                            }}
+                          >
+                            <Pencil />
+                          </Button>
+                          <Button
+                            size="icon-sm"
+                            variant="ghost"
+                            aria-label="Delete comment"
+                            onClick={() => setRemove(comment)}
+                          >
+                            <Trash2 />
+                          </Button>
+                        </>
+                      )}
+                  </div>
+                </div>
+                <ADF
+                  document={comment.body}
+                  attachments={attachments}
+                  mediaIds={commentMediaIds}
+                />
+              </div>
+            </li>
+          ))}
+        </Timeline>
+      )}
       {query.data && (page > 0 || page + size < query.data.total) && (
         <div className="flex gap-2">
           <Button
@@ -484,30 +514,43 @@ export function ActivityPanel({ issueKey }: { issueKey: string }) {
   return (
     <div className="flex flex-col gap-4">
       {!data.values.length && <Nothing title="No field changes yet" />}
-      {data.values.map((entry) => (
-        <article
-          key={entry.id}
-          className="flex flex-col gap-3 rounded-lg border p-4"
-        >
-          <Author person={entry.author} date={entry.created} />
-          <ul className="flex flex-col gap-2">
-            {entry.items.map((item, index) => (
-              <li
-                key={index}
-                className="flex flex-wrap items-center gap-2 text-sm"
-              >
-                <ActivityIcon className="size-4 text-muted-foreground" />
-                <strong className="font-medium">{item.field}</strong>
-                <span className="text-muted-foreground">
-                  {item.fromString || "Empty"}
-                </span>
-                <span aria-hidden>→</span>
-                <span>{item.toString || "Empty"}</span>
-              </li>
-            ))}
-          </ul>
-        </article>
-      ))}
+      {!!data.values.length && (
+        <Timeline>
+          {data.values.map((entry) => (
+            <li
+              key={entry.id}
+              className="relative flex items-start gap-3 text-xs"
+            >
+              <UserAvatar
+                user={entry.author}
+                size="sm"
+                className="relative bg-card ring-4 ring-card"
+              />
+              <div className="min-w-0 flex-1 pt-1.5 leading-relaxed wrap-break-word text-muted-foreground">
+                <strong className="font-medium text-foreground">
+                  {entry.author?.displayName ?? "Jira user"}
+                </strong>
+                {" changed "}
+                {entry.items.map((item, index) => (
+                  <span key={index}>
+                    {index > 0 && <span aria-hidden> · </span>}
+                    <span className="font-medium text-foreground">
+                      {item.field}
+                    </span>
+                    {" from "}
+                    {item.fromString || "empty"}
+                    {" to "}
+                    {item.toString || "empty"}
+                  </span>
+                ))}
+              </div>
+              <div className="pt-1.5 text-right">
+                <TimelineTime date={entry.created} />
+              </div>
+            </li>
+          ))}
+        </Timeline>
+      )}
       {(page > 0 || !data.isLast) && (
         <div className="flex gap-2">
           <Button

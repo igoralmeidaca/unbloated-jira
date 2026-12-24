@@ -20,7 +20,7 @@ import {
 } from "@/components/ui/popover"
 import { Skeleton } from "@/components/ui/skeleton"
 import { metaQuery } from "@/hooks/use-data"
-import type { Criteria } from "@/lib/types"
+import type { Criteria, JiraUser } from "@/lib/types"
 import { UserPicker } from "./user-picker"
 
 interface Choice {
@@ -122,15 +122,15 @@ export function BasicSearch({
   onChange: (value: Criteria) => void
 }) {
   const meta = useQuery(metaQuery)
-  const [picked, setPicked] = useState<{ id: string; label: string }>()
+  const [picked, setPicked] = useState<JiraUser>()
+  const selectedUser =
+    picked?.accountId === criteria.assignee ? picked : undefined
   const assigneeLabel =
     criteria.assignee === "currentUser()"
       ? "Assigned to me"
       : criteria.assignee === "EMPTY"
         ? "Unassigned"
-        : picked && picked.id === criteria.assignee
-          ? picked.label
-          : criteria.assignee || "Any assignee"
+        : selectedUser?.displayName || criteria.assignee || "Any assignee"
   return (
     <>
       {meta.isError && (
@@ -177,9 +177,9 @@ export function BasicSearch({
           <UserPicker
             label="Assignee"
             selected={assigneeLabel}
+            selectedUser={selectedUser}
             onSelect={(user) => {
-              if (user)
-                setPicked({ id: user.accountId, label: user.displayName })
+              if (user) setPicked(user)
               onChange({ ...criteria, assignee: user?.accountId })
             }}
             extras={[

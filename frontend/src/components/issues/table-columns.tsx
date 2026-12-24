@@ -46,6 +46,17 @@ export const columnLabels = {
 }
 export type ColumnID = keyof typeof columnLabels
 export const defaultOrder = Object.keys(columnLabels) as ColumnID[]
+export const defaultWidths: Record<ColumnID, number> = {
+  issue: 105,
+  type: 100,
+  summary: 330,
+  status: 140,
+  priority: 105,
+  assignee: 148,
+  reporter: 148,
+  project: 130,
+  updated: 100,
+}
 
 function ColumnOption({
   id,
@@ -102,11 +113,13 @@ function ColumnOption({
 export function ColumnsPicker({
   order,
   hidden,
+  widths,
   save,
   disabled,
 }: {
   order: ColumnID[]
   hidden: string[]
+  widths: TableColumns["widths"]
   save: (columns: TableColumns) => void
   disabled: boolean
 }) {
@@ -153,6 +166,7 @@ export function ColumnsPicker({
                       order.indexOf(over.id as ColumnID)
                     ),
                     hidden,
+                    widths,
                   })
               }}
             >
@@ -171,10 +185,11 @@ export function ColumnsPicker({
                         if (hidden.includes(id))
                           save({
                             order,
+                            widths,
                             hidden: hidden.filter((item) => item !== id),
                           })
                         else if (visibleCount > 1)
-                          save({ order, hidden: [...hidden, id] })
+                          save({ order, widths, hidden: [...hidden, id] })
                       }}
                     />
                   ))}
@@ -187,7 +202,7 @@ export function ColumnsPicker({
               variant="ghost"
               size="sm"
               disabled={disabled}
-              onClick={() => save({ order: [], hidden: [] })}
+              onClick={() => save({ order: [], hidden: [], widths: {} })}
             >
               <RotateCcw data-icon="inline-start" />
               Reset to default

@@ -1,7 +1,7 @@
 import { usePreferences } from "@/hooks/use-preferences"
 import { usePageTitle } from "@/hooks/use-page-title"
 import { statusTone, toneDot } from "@/components/issues/issue-tones"
-import { Pin, PinOff } from "lucide-react"
+import { Pin } from "lucide-react"
 import {
   DndContext,
   KeyboardSensor,
@@ -96,9 +96,8 @@ const boardTiles = [
 function Directory() {
   usePageTitle("Boards")
   const { preferences, save } = usePreferences()
-  const pins = preferences.data?.pinnedProjects ?? []
-  const isPinned = (board: Board) =>
-    pins.includes(board.location?.projectKey ?? "")
+  const pins = preferences.data?.pinnedBoards ?? []
+  const isPinned = (board: Board) => pins.includes(String(board.id))
   const [text, setText] = useState("")
   const [kind, setKind] = useState("all")
   const boards = useQuery({
@@ -166,7 +165,7 @@ function Directory() {
           {!!items?.length && (
             <div className="rounded-lg border">
               {sorted?.map((board, index) => {
-                const projectKey = board.location?.projectKey
+                const id = String(board.id)
                 const pinned = isPinned(board)
                 return (
                   <div key={board.id}>
@@ -203,29 +202,33 @@ function Directory() {
                             </span>
                           )}
                         </span>
+                        {pinned && <Badge variant="violet">Pinned</Badge>}
                         <Badge variant="outline" className="capitalize">
                           {board.type}
                         </Badge>
                         <ArrowUpRight className="size-4 shrink-0 text-muted-foreground" />
                       </Link>
-                      {projectKey && (
-                        <Button
-                          variant="ghost"
-                          size="icon-sm"
-                          aria-label={`Pin project ${projectKey}`}
-                          aria-pressed={pinned}
-                          disabled={!preferences.isSuccess || save.isPending}
-                          onClick={() =>
-                            save.mutate({
-                              pinnedProjects: pinned
-                                ? pins.filter((item) => item !== projectKey)
-                                : [...pins, projectKey],
-                            })
+                      <Button
+                        variant={pinned ? "brandSoft" : "ghost"}
+                        size="icon-sm"
+                        aria-label={`${pinned ? "Unpin" : "Pin"} board ${board.name}`}
+                        title={pinned ? "Unpin board" : "Pin board"}
+                        aria-pressed={pinned}
+                        disabled={!preferences.isSuccess || save.isPending}
+                        onClick={() =>
+                          save.mutate({
+                            pinnedBoards: pinned
+                              ? pins.filter((item) => item !== id)
+                              : [...pins, id],
+                          })
+                        }
+                      >
+                        <Pin
+                          className={
+                            pinned ? "fill-current" : "text-muted-foreground"
                           }
-                        >
-                          {pinned ? <PinOff /> : <Pin />}
-                        </Button>
-                      )}
+                        />
+                      </Button>
                     </div>
                   </div>
                 )

@@ -1,3 +1,4 @@
+import { UserAvatar } from "@/components/common"
 import { useQuery } from "@tanstack/react-query"
 import { useId, useRef, useState } from "react"
 import {
@@ -109,6 +110,7 @@ export function MentionTextarea({
         signal
       ),
     enabled: open && term.length > 0,
+    staleTime: 5 * 60_000,
   })
   const results = term ? (users.data ?? []) : []
   const active =
@@ -142,6 +144,7 @@ export function MentionTextarea({
     <div className="relative">
       <Textarea
         id="comment-text"
+        variant="composer"
         ref={input}
         rows={4}
         value={draft.text}
@@ -166,7 +169,13 @@ export function MentionTextarea({
           setDismissed(false)
         }}
         onKeyDown={(event) => {
-          if (!open || event.nativeEvent.isComposing) return
+          if (
+            !open ||
+            event.nativeEvent.isComposing ||
+            event.metaKey ||
+            event.ctrlKey
+          )
+            return
           if (event.key === "Escape") {
             event.preventDefault()
             setDismissed(true)
@@ -213,6 +222,7 @@ export function MentionTextarea({
                       onMouseDown={(event) => event.preventDefault()}
                       onSelect={() => insert(user)}
                     >
+                      <UserAvatar user={user} size="xs" />
                       {user.displayName}
                     </CommandItem>
                   ))}

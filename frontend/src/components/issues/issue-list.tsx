@@ -9,9 +9,8 @@ import {
   Minus,
   ChevronsUpDown,
 } from "lucide-react"
-import { useState } from "react"
+import { useRef, useState } from "react"
 import { Link } from "react-router-dom"
-import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
@@ -36,6 +35,7 @@ import {
   ColumnsPicker,
   columnLabels,
   defaultOrder,
+  defaultWidths,
   type ColumnID,
 } from "./table-columns"
 import {
@@ -45,10 +45,10 @@ import {
   toneText,
   type Tone,
 } from "./issue-tones"
-import { Nothing } from "@/components/common"
+import { Nothing, UserAvatar } from "@/components/common"
 import { detailQuery, transitionQuery, useTransition } from "@/hooks/use-data"
 import type { Issue, JiraUser, Status, Transition } from "@/lib/types"
-import { cn, initials, relativeTime } from "@/lib/utils"
+import { cn, relativeTime } from "@/lib/utils"
 
 import { hasTransitionFields, TransitionFields } from "./transition-fields"
 
@@ -67,9 +67,11 @@ export function StatusBadge({ status }: { status?: Status }) {
 export function StatusMenu({
   issue,
   transitions,
+  compact = false,
 }: {
   issue: Issue
   transitions?: Transition[]
+  compact?: boolean
 }) {
   const [open, setOpen] = useState(false)
   const change = useTransition()
@@ -84,7 +86,10 @@ export function StatusMenu({
       <DropdownMenu open={open} onOpenChange={setOpen}>
         <DropdownMenuTrigger asChild>
           <Button
-            variant="ghost"
+            variant={compact ? "property" : "ghost"}
+            className={
+              compact ? "w-full min-w-0 justify-between px-1" : undefined
+            }
             size="sm"
             disabled={change.isPending}
             aria-label={`Change status for ${issue.key}`}
@@ -197,9 +202,7 @@ function PersonCell({
     return <span className="text-xs text-muted-foreground">{fallback}</span>
   return (
     <div className="flex items-center gap-2 text-xs">
-      <Avatar size="sm">
-        <AvatarFallback>{initials(person.displayName)}</AvatarFallback>
-      </Avatar>
+      <UserAvatar user={person} size="sm" />
       <span className="max-w-32 truncate" title={person.displayName}>
         {person.displayName}
       </span>
@@ -240,7 +243,7 @@ function IssueCell({
         <Link
           to={url}
           onFocus={prefetch}
-          className="block min-w-32 truncate font-medium hover:underline"
+          className="block truncate font-medium hover:underline"
           title={fields.summary}
         >
           {fields.summary}
@@ -255,7 +258,11 @@ function IssueCell({
     case "reporter":
       return <PersonCell person={fields.reporter} fallback="—" />
     case "project":
-      return <span className="text-xs">{fields.project?.name ?? "—"}</span>
+      return (
+        <span className="block truncate text-xs" title={fields.project?.name}>
+          {fields.project?.name ?? "—"}
+        </span>
+      )
     case "updated":
       return (
         <span className="text-xs text-muted-foreground" title={fields.updated}>
@@ -263,6 +270,99 @@ function IssueCell({
         </span>
       )
   }
+}
+
+const minColumnWidth = 60
+const maxColumnWidth = 1200
+const clampWidth = (width: number) =>
+  Math.min(maxColumnWidth, Math.max(minColumnWidth, Math.round(width)))
+
+function ColumnResizeHandle({
+  column,
+  width,
+  active,
+  disabled,
+  preview,
+  commit,
+  reset,
+  cancel,
+}: {
+  column: ColumnID
+  width: number
+  active: boolean
+  disabled: boolean
+  preview: (width: number) => void
+  commit: (width: number) => void
+  reset: () => void
+  cancel: () => void
+}) {
+  const pointer = useRef<{ id: number; x: number; width: number }>(undefined)
+  return (
+    <span
+      role="separator"
+      aria-orientation="vertical"
+      aria-label={`Resize ${columnLabels[column]} column`}
+      title={`Resize ${columnLabels[column]} · Double-click to reset`}
+      aria-valuemin={minColumnWidth}
+      aria-valuemax={maxColumnWidth}
+      aria-valuenow={width}
+      aria-disabled={disabled || undefined}
+      tabIndex={disabled ? -1 : 0}
+      className={cn(
+        "group/resize absolute inset-y-1 right-0 flex w-3 touch-none items-center justify-center outline-none",
+        disabled ? "cursor-default" : "cursor-col-resize",
+        "focus-visible:ring-2 focus-visible:ring-ring"
+      )}
+      onPointerDown={(event) => {
+        if (disabled || event.button !== 0 || !event.isPrimary) return
+        event.preventDefault()
+        event.currentTarget.focus()
+        event.currentTarget.setPointerCapture(event.pointerId)
+        pointer.current = { id: event.pointerId, x: event.clientX, width }
+        preview(width)
+      }}
+      onPointerMove={(event) => {
+        const start = pointer.current
+        if (start?.id === event.pointerId)
+          preview(clampWidth(start.width + event.clientX - start.x))
+      }}
+      onPointerUp={(event) => {
+        const start = pointer.current
+        if (start?.id !== event.pointerId) return
+        pointer.current = undefined
+        const next = clampWidth(start.width + event.clientX - start.x)
+        if (next === start.width) cancel()
+        else commit(next)
+      }}
+      onLostPointerCapture={() => {
+        if (pointer.current) {
+          pointer.current = undefined
+          cancel()
+        }
+      }}
+      onDoubleClick={() => {
+        if (!disabled) reset()
+      }}
+      onKeyDown={(event) => {
+        if (
+          disabled ||
+          (event.key !== "ArrowLeft" && event.key !== "ArrowRight")
+        )
+          return
+        event.preventDefault()
+        commit(clampWidth(width + (event.key === "ArrowRight" ? 10 : -10)))
+      }}
+    >
+      <span
+        aria-hidden
+        className={cn(
+          "h-4/5 w-px rounded-full bg-border",
+          !disabled && "group-hover/resize:bg-brand",
+          active && "w-0.5 bg-brand"
+        )}
+      />
+    </span>
+  )
 }
 
 export function IssueTable({
@@ -280,11 +380,28 @@ export function IssueTable({
     column: ColumnID
     direction: "ascending" | "descending"
   }>()
+  const [resize, setResize] = useState<{ column: ColumnID; width: number }>()
   const configured = preferences.data?.columns
   const order = Array.from(
     new Set([...(configured?.order ?? []), ...defaultOrder])
   ).filter((id): id is ColumnID => defaultOrder.includes(id as ColumnID))
   const hidden = configured?.hidden ?? []
+  const widths = configured?.widths ?? {}
+  const widthOf = (column: ColumnID) =>
+    resize?.column === column
+      ? resize.width
+      : (widths[column] ?? defaultWidths[column])
+  const disabled = !preferences.isSuccess || save.isPending
+
+  function saveWidth(column: ColumnID, width?: number) {
+    const next = { ...widths }
+    if (width === undefined) delete next[column]
+    else next[column] = width
+    save.mutate(
+      { columns: { order, hidden, widths: next } },
+      { onSettled: () => setResize(undefined) }
+    )
+  }
   const visible = order.filter((id) => !hidden.includes(id))
   const columns = visible.length ? visible : defaultOrder
   const comparator = sort && compare[sort.column]
@@ -311,11 +428,22 @@ export function IssueTable({
         <ColumnsPicker
           order={order}
           hidden={hidden}
-          disabled={!preferences.isSuccess || save.isPending}
+          widths={widths}
+          disabled={disabled || Boolean(resize)}
           save={(columns) => save.mutate({ columns })}
         />
       </div>
-      <Table>
+      <Table
+        className="table-fixed"
+        style={{
+          width: columns.reduce((total, column) => total + widthOf(column), 0),
+        }}
+      >
+        <colgroup>
+          {columns.map((column) => (
+            <col key={column} style={{ width: widthOf(column) }} />
+          ))}
+        </colgroup>
         <TableHeader>
           <TableRow>
             {columns.map((column) => {
@@ -330,22 +458,32 @@ export function IssueTable({
               return (
                 <TableHead
                   key={column}
-                  className="px-3 text-xs"
+                  className="relative overflow-hidden pr-4 pl-3 text-xs"
                   aria-sort={direction}
                 >
                   {compare[column] ? (
                     <Button
                       variant="ghost"
                       size="xs"
-                      className="-ml-2"
+                      className="-ml-2 max-w-full"
                       onClick={() => setColumnSort(column)}
                     >
-                      {columnLabels[column]}
+                      <span className="truncate">{columnLabels[column]}</span>
                       <Icon data-icon="inline-end" />
                     </Button>
                   ) : (
                     columnLabels[column]
                   )}
+                  <ColumnResizeHandle
+                    column={column}
+                    width={widthOf(column)}
+                    active={resize?.column === column}
+                    disabled={disabled}
+                    preview={(width) => setResize({ column, width })}
+                    cancel={() => setResize(undefined)}
+                    commit={(width) => saveWidth(column, width)}
+                    reset={() => saveWidth(column)}
+                  />
                 </TableHead>
               )
             })}
@@ -360,7 +498,7 @@ export function IssueTable({
                     <Skeleton
                       className={cn(
                         "h-4",
-                        column === "summary" ? "w-full min-w-24" : "w-12"
+                        column === "summary" ? "w-full" : "w-12"
                       )}
                     />
                   </TableCell>
@@ -381,13 +519,7 @@ export function IssueTable({
               return (
                 <TableRow key={issue.key} onMouseEnter={prefetch}>
                   {columns.map((column) => (
-                    <TableCell
-                      key={column}
-                      className={cn(
-                        "px-3",
-                        column === "summary" && "w-full max-w-[46rem]"
-                      )}
-                    >
+                    <TableCell key={column} className="overflow-hidden px-3">
                       <IssueCell
                         issue={issue}
                         column={column}

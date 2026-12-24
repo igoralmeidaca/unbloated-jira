@@ -9,8 +9,9 @@ type Credentials struct {
 	Profile Profile `json:"profile,omitempty"`
 }
 type Profile struct {
-	AccountID   string `json:"accountId"`
-	DisplayName string `json:"displayName"`
+	AccountID   string            `json:"accountId"`
+	DisplayName string            `json:"displayName"`
+	AvatarURLs  map[string]string `json:"avatarUrls,omitempty"`
 }
 
 type Issue struct {

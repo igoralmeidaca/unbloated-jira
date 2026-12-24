@@ -1,13 +1,17 @@
 package handlers
 
 import (
+	"context"
+	"encoding/json"
 	"errors"
 	"net/mail"
 	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 	"unbloated-jira/internal/auth"
+	"unbloated-jira/internal/jira"
 	"unbloated-jira/internal/store"
 )
 
@@ -40,7 +44,7 @@ func (s server) register(c *gin.Context) {
 		failure(c, err)
 		return
 	}
-	c.JSON(201, s.profile(u))
+	c.JSON(201, s.profile(c.Request.Context(), u))
 }
 func (s server) login(c *gin.Context) {
 	var req struct{ Email, Password string }
@@ -60,21 +64,37 @@ func (s server) login(c *gin.Context) {
 		failure(c, err)
 		return
 	}
-	c.JSON(200, s.profile(u))
+	c.JSON(200, s.profile(c.Request.Context(), u))
 }
 
-func (s server) profile(u store.User) gin.H {
+func (s server) profile(ctx context.Context, u store.User) gin.H {
 	response := gin.H{"id": u.ID, "name": u.Name, "email": u.Email, "jiraConfigured": len(u.Credentials) > 0}
-	if credentials, err := s.credentials(u); err == nil && credentials.SiteURL != "" {
-		response["jiraSiteUrl"] = credentials.SiteURL
-		if credentials.Profile.AccountID != "" {
-			response["jiraProfile"] = credentials.Profile
+	credentials, err := s.credentials(u)
+	if err != nil || credentials.SiteURL == "" {
+		return response
+	}
+	response["jiraSiteUrl"] = credentials.SiteURL
+	profile := credentials.Profile
+	if len(profile.AvatarURLs) == 0 && credentials.Token != "" {
+		lookup, cancel := context.WithTimeout(ctx, 2*time.Second)
+		defer cancel()
+		raw, err := s.memoUser(u, "avatar-profile", func() (json.RawMessage, error) {
+			return jira.New(credentials).Raw(lookup, jira.REST+"/myself")
+		})
+		var current jira.Profile
+		if err == nil && json.Unmarshal(raw, &current) == nil && current.AccountID != "" {
+			profile = current
 		}
+	}
+	if profile.AccountID != "" {
+		response["jiraProfile"] = profile
 	}
 	return response
 }
 
-func (s server) me(c *gin.Context)     { c.JSON(200, s.profile(user(c))) }
+func (s server) me(c *gin.Context) {
+	c.JSON(200, s.profile(c.Request.Context(), user(c)))
+}
 func (s server) logout(c *gin.Context) { result(c, 204, nil, s.auth.End(c)) }
 func (s server) password(c *gin.Context) {
 	var req struct{ CurrentPassword, NewPassword string }

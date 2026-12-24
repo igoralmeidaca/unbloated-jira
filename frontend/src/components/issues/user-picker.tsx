@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query"
-import { ChevronDown, UserRound } from "lucide-react"
+import { ChevronDown } from "lucide-react"
 import { useEffect, useState } from "react"
+import { UserAvatar } from "@/components/common"
 import { Button } from "@/components/ui/button"
 import {
   Command,
@@ -22,15 +23,17 @@ import type { JiraUser } from "@/lib/types"
 export function UserPicker({
   label,
   selected,
+  selectedUser,
   onSelect,
   issueKey,
   extras = [],
 }: {
   label: string
   selected?: string
+  selectedUser?: JiraUser
   onSelect: (user: JiraUser | null) => void
   issueKey?: string
-  extras?: { label: string; onSelect: () => void }[]
+  extras?: { label: string; user?: JiraUser; onSelect: () => void }[]
 }) {
   const [open, setOpen] = useState(false)
   const [text, setText] = useState("")
@@ -50,6 +53,7 @@ export function UserPicker({
         signal
       ),
     enabled: open && query.length >= 2,
+    staleTime: 5 * 60_000,
   })
   function close() {
     setOpen(false)
@@ -71,7 +75,10 @@ export function UserPicker({
           aria-label={label}
           className="w-full justify-between"
         >
-          <span className="truncate">{selected || label}</span>
+          <span className="flex min-w-0 items-center gap-1">
+            {selectedUser && <UserAvatar user={selectedUser} size="xs" />}
+            <span className="truncate">{selected || label}</span>
+          </span>
           <ChevronDown data-icon="inline-end" />
         </Button>
       </PopoverTrigger>
@@ -93,6 +100,7 @@ export function UserPicker({
                       close()
                     }}
                   >
+                    {option.user && <UserAvatar user={option.user} size="xs" />}
                     {option.label}
                   </CommandItem>
                 ))}
@@ -109,7 +117,7 @@ export function UserPicker({
                       close()
                     }}
                   >
-                    <UserRound />
+                    <UserAvatar user={user} size="xs" />
                     {user.displayName}
                   </CommandItem>
                 ))}

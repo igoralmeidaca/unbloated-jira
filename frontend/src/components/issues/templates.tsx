@@ -26,13 +26,6 @@ import {
   SearchBox,
 } from "@/components/common"
 import { Button } from "@/components/ui/button"
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card"
 import { Checkbox } from "@/components/ui/checkbox"
 import {
   Field,
@@ -283,84 +276,94 @@ export function Properties({ detail }: { detail: IssueDetail }) {
     enabled: open,
   })
   const propertyFields = layout(templates.data, issueType)
+  const templateName =
+    templates.data && issueType && templates.data.byIssueType[issueType]
+      ? `${issueType} template`
+      : "Default template"
   return (
-    <Card>
-      <CardHeader>
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <CardTitle>Properties</CardTitle>
-          <Sheet open={open} onOpenChange={setOpen}>
-            <SheetTrigger asChild>
-              <Button variant="outline" size="sm">
-                <SlidersHorizontal data-icon="inline-start" />
-                Customize
-              </Button>
-            </SheetTrigger>
-            <SheetContent className="overflow-hidden sm:max-w-md">
-              <SheetHeader>
-                <SheetTitle>Customize properties</SheetTitle>
-                <SheetDescription>
-                  Choose and reorder fields for a default or issue-type
-                  template.
-                </SheetDescription>
-              </SheetHeader>
-              <div className="flex min-h-0 flex-1 flex-col px-4 pb-5">
-                {fields.isError && <Failure error={fields.error} />}
-                {(fields.isPending || templates.isPending) && (
-                  <LoadingRows count={4} />
-                )}
-                {fields.data && templates.data && (
-                  <TemplateEditor
-                    initial={issueType}
-                    issueTypes={[]}
-                    templates={templates.data}
-                    fields={fields.data}
-                    onSave={() => setOpen(false)}
-                  />
-                )}
-              </div>
-            </SheetContent>
-          </Sheet>
-        </div>
-        <CardDescription>
-          {templates.data && issueType && templates.data.byIssueType[issueType]
-            ? `${issueType} template`
-            : "Default template"}
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="flex flex-col gap-3">
+    <aside
+      aria-labelledby="issue-properties-heading"
+      className="min-w-0 self-start rounded-2xl border bg-tray p-1.5 lg:sticky lg:top-4 lg:col-start-2 lg:row-span-2 lg:row-start-1"
+    >
+      <header className="flex min-w-0 items-center justify-between gap-2 px-2 py-1">
+        <h2
+          id="issue-properties-heading"
+          className="min-w-0 text-sm font-semibold"
+        >
+          Properties
+        </h2>
+        <span
+          className="flex-1 truncate text-xs text-muted-foreground"
+          title={templateName}
+        >
+          {templateName}
+        </span>
+        <Sheet open={open} onOpenChange={setOpen}>
+          <SheetTrigger asChild>
+            <Button variant="ghost" size="xs">
+              <SlidersHorizontal data-icon="inline-start" />
+              Customize
+            </Button>
+          </SheetTrigger>
+          <SheetContent className="overflow-hidden sm:max-w-md">
+            <SheetHeader>
+              <SheetTitle>Customize properties</SheetTitle>
+              <SheetDescription>
+                Choose and reorder fields for a default or issue-type template.
+              </SheetDescription>
+            </SheetHeader>
+            <div className="flex min-h-0 flex-1 flex-col px-4 pb-5">
+              {fields.isError && <Failure error={fields.error} />}
+              {(fields.isPending || templates.isPending) && (
+                <LoadingRows count={4} />
+              )}
+              {fields.data && templates.data && (
+                <TemplateEditor
+                  initial={issueType}
+                  issueTypes={[]}
+                  templates={templates.data}
+                  fields={fields.data}
+                  onSave={() => setOpen(false)}
+                />
+              )}
+            </div>
+          </SheetContent>
+        </Sheet>
+      </header>
+      <div className="rounded-xl border bg-card p-3 lg:max-h-[calc(100svh-5rem)] lg:overflow-y-auto">
         {templates.isPending && <LoadingRows count={5} />}
         {templates.isError && <Failure error={templates.error} />}
         {templates.data && !propertyFields.length && (
           <Nothing title="No properties selected" />
         )}
         {templates.data &&
-          propertyFields.map((id, index) => {
+          propertyFields.map((id) => {
             const meta = detail.editmeta.fields?.[id]
-            return (
-              <div className="flex min-w-0 flex-col gap-3" key={id}>
-                {index > 0 && <Separator />}
-                {id === "status" ? (
-                  <div className="flex flex-col items-start gap-1">
-                    <span className="text-xs font-medium text-muted-foreground">
-                      Status
-                    </span>
-                    <StatusMenu
-                      issue={issue}
-                      transitions={detail.transitions.transitions}
-                    />
-                  </div>
-                ) : (
-                  <PropertyEditor
-                    field={id}
+            if (id === "status")
+              return (
+                <div
+                  key={id}
+                  className="grid grid-cols-[96px_minmax(0,1fr)] items-center gap-2 py-1"
+                >
+                  <span className="text-xs text-muted-foreground">Status</span>
+                  <StatusMenu
+                    compact
                     issue={issue}
-                    meta={meta}
-                    name={meta?.name ?? issue.names?.[id] ?? fallbackName(id)}
+                    transitions={detail.transitions.transitions}
                   />
-                )}
-              </div>
+                </div>
+              )
+            return (
+              <PropertyEditor
+                key={id}
+                field={id}
+                issue={issue}
+                meta={meta}
+                name={meta?.name ?? issue.names?.[id] ?? fallbackName(id)}
+              />
             )
           })}
-      </CardContent>
-    </Card>
+      </div>
+    </aside>
   )
 }

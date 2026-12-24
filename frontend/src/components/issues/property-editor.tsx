@@ -1,7 +1,8 @@
 import { useQuery } from "@tanstack/react-query"
 import { Pencil } from "lucide-react"
 import { useId, useState } from "react"
-import { Failure, Picker, SearchBox } from "@/components/common"
+import { Failure, Picker, SearchBox, UserAvatar } from "@/components/common"
+import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import {
@@ -19,6 +20,8 @@ import { useIssueUpdate, viewerQuery } from "@/hooks/use-data"
 import type { EditField, Issue, JiraUser, Node } from "@/lib/types"
 import { dateLabel, labelOf } from "@/lib/utils"
 import { ADF, toMarkdown } from "./adf"
+import { Priority } from "./issue-list"
+import { IssueTypeBadge } from "./issue-tones"
 import { UserPicker } from "./user-picker"
 
 function record(value: unknown): Record<string, unknown> {
@@ -40,6 +43,78 @@ const optionID = (value: unknown) => JSON.stringify(optionValue(value))
 const asNode = (value: unknown) =>
   record(value).type === "doc" ? (value as Node) : undefined
 
+function asUser(value: unknown): JiraUser | undefined {
+  const item = record(value)
+  if (
+    typeof item.displayName === "string" &&
+    typeof item.accountId === "string"
+  )
+    return value as JiraUser
+}
+
+function PropertyValue({
+  value,
+  field,
+  type,
+}: {
+  value: unknown
+  field: string
+  type?: string
+}) {
+  const date = dateLabel(value, type)
+  const person = asUser(value)
+  if (person)
+    return (
+      <span className="flex min-w-0 items-center gap-1.5">
+        <UserAvatar user={person} size="xs" />
+        <span className="truncate" title={person.displayName}>
+          {person.displayName}
+        </span>
+      </span>
+    )
+  if (date)
+    return (
+      <time
+        className="truncate tabular-nums"
+        dateTime={String(value)}
+        title={date.title}
+      >
+        {date.text}
+      </time>
+    )
+  if (field === "priority" && value) return <Priority name={labelOf(value)} />
+  if (field === "issuetype" && value)
+    return <IssueTypeBadge name={labelOf(value)} />
+  if (Array.isArray(value) && value.length)
+    return (
+      <span className="flex min-w-0 flex-wrap gap-1">
+        {value.map((item, index) => {
+          const member = asUser(item)
+          return (
+            <Badge
+              key={index}
+              variant="gray"
+              className="max-w-full"
+              title={labelOf(item)}
+            >
+              {member && (
+                <UserAvatar user={member} size="xs" className="size-4" />
+              )}
+              <span className="truncate">{labelOf(item)}</span>
+            </Badge>
+          )
+        })}
+      </span>
+    )
+  const doc = asNode(value)
+  const text = doc ? toMarkdown(doc) : labelOf(value)
+  return (
+    <span className="truncate" title={text || undefined}>
+      {text || "—"}
+    </span>
+  )
+}
+
 export function PropertyEditor({
   issue,
   field,
@@ -54,35 +129,43 @@ export function PropertyEditor({
   const [editing, setEditing] = useState(false)
   const value = issue.fields[field]
   const doc = asNode(value)
-  const date = dateLabel(value, meta?.schema?.type)
-  return (
-    <div className="flex min-w-0 flex-col gap-1">
-      <span className="text-xs font-medium text-muted-foreground">{name}</span>
-      {editing && meta ? (
+  if (editing && meta)
+    return (
+      <div className="min-w-0 py-1">
         <Editor
           issue={issue}
           field={field}
           meta={meta}
           close={() => setEditing(false)}
         />
-      ) : meta ? (
+      </div>
+    )
+  const display = (
+    <PropertyValue value={value} field={field} type={meta?.schema?.type} />
+  )
+  return (
+    <div className="grid min-w-0 grid-cols-[96px_minmax(0,1fr)] items-center gap-2 py-1">
+      <span className="truncate text-xs text-muted-foreground" title={name}>
+        {name}
+      </span>
+      {meta ? (
         <Button
-          variant="ghost"
-          className="min-w-0 justify-between self-stretch px-1"
+          variant="property"
+          size="sm"
+          className="h-auto min-h-7 min-w-0 justify-between px-1 py-1 text-left"
           onClick={() => setEditing(true)}
           aria-label={`Edit ${name}`}
         >
-          <span className="truncate" title={date?.title}>
-            {doc ? toMarkdown(doc) : (date?.text ?? labelOf(value)) || "—"}
-          </span>
-          <Pencil data-icon="inline-end" />
+          {display}
+          <Pencil
+            data-icon="inline-end"
+            className="shrink-0 text-muted-foreground"
+          />
         </Button>
       ) : doc ? (
         <ADF document={doc} attachments={issue.fields.attachment} />
       ) : (
-        <span className="text-sm wrap-break-word" title={date?.title}>
-          {(date?.text ?? labelOf(value)) || "—"}
-        </span>
+        <div className="flex min-w-0 items-center px-1 text-sm">{display}</div>
       )}
     </div>
   )
@@ -291,6 +374,7 @@ function Editor({
             <UserPicker
               label={meta.name}
               selected={array ? undefined : labelOf(choices[0])}
+              selectedUser={array ? undefined : asUser(choices[0])}
               issueKey={field === "assignee" ? issue.key : undefined}
               onSelect={(person) => {
                 if (array && person)
@@ -306,6 +390,7 @@ function Editor({
                   ? [
                       {
                         label: "Assign to me",
+                        user: me,
                         onSelect: () =>
                           update.mutate(
                             {
@@ -334,7 +419,8 @@ function Editor({
                     )
                   }
                 >
-                  Remove {(person as JiraUser).displayName ?? labelOf(person)}
+                  <UserAvatar user={asUser(person)} size="xs" />
+                  Remove {labelOf(person)}
                 </Button>
               ))}
           </Field>

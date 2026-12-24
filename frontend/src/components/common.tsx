@@ -23,7 +23,37 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { Skeleton } from "@/components/ui/skeleton"
-import { cn } from "@/lib/utils"
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
+import type { JiraUser } from "@/lib/types"
+import { cn, initials } from "@/lib/utils"
+
+export function UserAvatar({
+  user,
+  size = "default",
+  className,
+}: {
+  user?: Pick<JiraUser, "displayName" | "avatarUrls"> | null
+  size?: "default" | "sm" | "xs"
+  className?: string
+}) {
+  const urls = user?.avatarUrls
+  const avatar =
+    urls?.["48x48"] ||
+    urls?.["32x32"] ||
+    Object.values(urls ?? {}).find(Boolean)
+  const name = user?.displayName || "Jira user"
+  return (
+    <Avatar size={size} className={className} aria-hidden="true">
+      {avatar && (
+        <AvatarImage
+          src={`/api/jira/avatar?url=${encodeURIComponent(avatar)}`}
+          alt=""
+        />
+      )}
+      <AvatarFallback>{initials(name)}</AvatarFallback>
+    </Avatar>
+  )
+}
 
 export function Brand({ slogan = true }: { slogan?: boolean }) {
   return (

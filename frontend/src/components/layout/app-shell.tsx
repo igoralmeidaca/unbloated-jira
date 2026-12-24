@@ -22,7 +22,6 @@ import {
   useNavigate,
 } from "react-router-dom"
 import { toast } from "sonner"
-import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import {
   Breadcrumb,
   BreadcrumbItem,
@@ -55,11 +54,10 @@ import {
   SidebarTrigger,
   useSidebar,
 } from "@/components/ui/sidebar"
-import { Brand, Failure, LoadingRows } from "@/components/common"
+import { Brand, Failure, LoadingRows, UserAvatar } from "@/components/common"
 import { CommandSearch } from "./command-search"
 import { filtersQuery, viewerQuery } from "@/hooks/use-data"
 import { api } from "@/lib/api"
-import { initials } from "@/lib/utils"
 import type { Viewer } from "@/lib/types"
 
 const navigation = [
@@ -144,9 +142,13 @@ function AppSidebar({ viewer }: { viewer: Viewer }) {
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <SidebarMenuButton size="lg">
-                  <Avatar size="sm">
-                    <AvatarFallback>{initials(viewer.name)}</AvatarFallback>
-                  </Avatar>
+                  <UserAvatar
+                    size="sm"
+                    user={{
+                      displayName: viewer.name,
+                      avatarUrls: viewer.jiraProfile?.avatarUrls,
+                    }}
+                  />
                   <span className="flex min-w-0 flex-1 flex-col items-start">
                     <strong className="max-w-full truncate text-sm font-medium">
                       {viewer.name}
@@ -299,7 +301,7 @@ export function AppShell() {
   return (
     <SidebarProvider>
       <AppSidebar viewer={viewer.data} />
-      <SidebarInset className="min-w-0 overflow-hidden">
+      <SidebarInset className="min-w-0 overflow-x-clip">
         <TopHeader viewer={viewer.data} />
         <div className="mx-auto flex w-full max-w-[1620px] flex-1 flex-col gap-6 p-4 sm:p-6 lg:p-8">
           <Outlet />

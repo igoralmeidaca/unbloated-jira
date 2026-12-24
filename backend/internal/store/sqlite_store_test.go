@@ -185,24 +185,49 @@ func TestPreferencesMigrateAndRemainUserScoped(t *testing.T) {
 	}
 	defer db.Close()
 	ctx := t.Context()
-	pins := []string{"ENG"}
-	first, err := db.SavePreferences(ctx, "alice", PreferenceUpdate{PinnedProjects: &pins, BoardViews: map[string]string{"7": "kanban"}})
-	if err != nil || len(first.PinnedProjects) != 1 {
+	_, err = db.db.Exec("INSERT INTO user_preferences (user_id,preferences) VALUES (?,?)", "alice", `{"columns":{"order":[],"hidden":[]},"pinnedProjects":["ENG"],"boardViews":{}}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	legacy, err := db.Preferences(ctx, "alice")
+	if err != nil || len(legacy.PinnedBoards) != 0 || legacy.Columns.Widths == nil {
+		t.Fatalf("legacy preferences: %+v %v", legacy, err)
+	}
+	pins := []string{"7"}
+	first, err := db.SavePreferences(ctx, "alice", PreferenceUpdate{PinnedBoards: &pins, BoardViews: map[string]string{"7": "kanban"}})
+	if err != nil || len(first.PinnedBoards) != 1 {
 		t.Fatalf("saving migrated preferences: %+v %v", first, err)
 	}
 	second, err := db.SavePreferences(ctx, "alice", PreferenceUpdate{
-		Columns:    &TableColumns{Order: []string{"reporter", "issue"}, Hidden: []string{"status"}},
+		Columns:    &TableColumns{Order: []string{"reporter", "issue"}, Hidden: []string{"status"}, Widths: map[string]int{"reporter": 180}},
 		BoardViews: map[string]string{"9": "list"},
 	})
 	if err != nil || second.BoardViews["7"] != "kanban" || second.BoardViews["9"] != "list" ||
-		len(second.PinnedProjects) != 1 || second.Columns.Order[0] != "reporter" {
+		len(second.PinnedBoards) != 1 || second.Columns.Order[0] != "reporter" || second.Columns.Widths["reporter"] != 180 {
 		t.Fatalf("partial update lost preferences: %+v %v", second, err)
 	}
 	bob, err := db.Preferences(ctx, "bob")
-	if err != nil || len(bob.BoardViews) != 0 || len(bob.PinnedProjects) != 0 || len(bob.Columns.Order) != 0 {
+	if err != nil || len(bob.BoardViews) != 0 || len(bob.PinnedBoards) != 0 || len(bob.Columns.Order) != 0 {
 		t.Fatalf("preferences leaked across users: %+v %v", bob, err)
 	}
 	if _, err := db.SavePreferences(ctx, "alice", PreferenceUpdate{BoardViews: map[string]string{"7": "calendar"}}); !errors.Is(err, ErrInvalid) {
 		t.Fatalf("accepted invalid board view: %v", err)
+	}
+}
+
+func TestPreferenceWidthValidation(t *testing.T) {
+	db, ctx := testStore(t)
+	for _, widths := range []map[string]int{{"unknown": 100}, {"issue": 59}, {"issue": 1201}} {
+		if _, err := db.SavePreferences(ctx, "alice", PreferenceUpdate{Columns: &TableColumns{Order: []string{}, Hidden: []string{}, Widths: widths}}); !errors.Is(err, ErrInvalid) {
+			t.Fatalf("invalid widths accepted: %+v %v", widths, err)
+		}
+	}
+	prefs, err := db.SavePreferences(ctx, "alice", PreferenceUpdate{Columns: &TableColumns{Order: []string{}, Hidden: []string{}, Widths: map[string]int{"issue": 60, "summary": 1200}}})
+	if err != nil || prefs.Columns.Widths["issue"] != 60 || prefs.Columns.Widths["summary"] != 1200 {
+		t.Fatalf("valid bounds: %+v %v", prefs, err)
+	}
+	reset, err := db.SavePreferences(ctx, "alice", PreferenceUpdate{Columns: &TableColumns{Order: []string{}, Hidden: []string{}, Widths: map[string]int{}}})
+	if err != nil || len(reset.Columns.Widths) != 0 {
+		t.Fatalf("cleared widths: %+v %v", reset, err)
 	}
 }

@@ -1,7 +1,7 @@
 import { usePageTitle } from "@/hooks/use-page-title"
 import { IssueTypeBadge } from "@/components/issues/issue-tones"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
-import { ArrowLeft, Copy, ExternalLink, Pencil, RefreshCw } from "lucide-react"
+import { Copy, ExternalLink, Pencil, RefreshCw } from "lucide-react"
 import { useEffect, useState } from "react"
 import { Link, useParams } from "react-router-dom"
 import { toast } from "sonner"
@@ -13,9 +13,17 @@ import {
   CommentsPanel,
   LinkedItems,
 } from "@/components/issues/issue-panels"
-import { StatusBadge } from "@/components/issues/issue-list"
 import { Properties } from "@/components/issues/templates"
 import { Badge } from "@/components/ui/badge"
+import {
+  Breadcrumb,
+  BreadcrumbItem,
+  BreadcrumbLink,
+  BreadcrumbList,
+  BreadcrumbPage,
+  BreadcrumbSeparator,
+} from "@/components/ui/breadcrumb"
+import { Separator } from "@/components/ui/separator"
 import { Button } from "@/components/ui/button"
 import {
   Card,
@@ -37,7 +45,7 @@ import { Textarea } from "@/components/ui/textarea"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { detailQuery, useIssueUpdate, viewerQuery } from "@/hooks/use-data"
 import { rememberIssue } from "@/components/layout/command-search"
-import type { IssueDetail } from "@/lib/types"
+import type { IssueDetail, JiraUser } from "@/lib/types"
 
 export function IssueDetailPage() {
   const { key = "" } = useParams()
@@ -73,7 +81,7 @@ export function IssueDetailPage() {
       <>
         <Skeleton className="h-6 w-40" />
         <Skeleton className="h-9 w-3/4" />
-        <div className="grid gap-5 lg:grid-cols-[minmax(0,1.9fr)_minmax(18rem,1fr)]">
+        <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_300px] xl:grid-cols-[minmax(0,1fr)_320px]">
           <div className="flex flex-col gap-4">
             <Skeleton className="h-40 w-full" />
             <LoadingRows />
@@ -86,7 +94,12 @@ export function IssueDetailPage() {
     <IssueContent
       key={issueKey}
       detail={detail.data}
-      accountId={viewer.data?.jiraProfile?.accountId}
+      currentUser={
+        viewer.data?.jiraProfile ?? {
+          accountId: "",
+          displayName: viewer.data?.name ?? "You",
+        }
+      }
       jiraSiteUrl={viewer.data?.jiraSiteUrl}
       refreshing={detail.isFetching}
       refresh={refresh}
@@ -96,13 +109,13 @@ export function IssueDetailPage() {
 
 function IssueContent({
   detail,
-  accountId,
+  currentUser,
   jiraSiteUrl,
   refreshing,
   refresh,
 }: {
   detail: IssueDetail
-  accountId?: string
+  currentUser: JiraUser
   jiraSiteUrl?: string
   refreshing: boolean
   refresh: () => Promise<void>
@@ -122,36 +135,79 @@ function IssueContent({
     }
   }
   return (
-    <>
-      <div className="flex flex-col gap-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <Button variant="ghost" size="sm" asChild>
-            <Link to="/issues">
-              <ArrowLeft data-icon="inline-start" />
-              Issues
-            </Link>
-          </Button>
-          <div className="flex flex-wrap gap-2">
-            <Button variant="outline" size="sm" onClick={() => void copyKey()}>
+    <div className="grid min-w-0 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_300px] xl:grid-cols-[minmax(0,1fr)_320px]">
+      <div className="flex min-w-0 flex-col gap-3 lg:col-start-1 lg:row-start-1">
+        <div className="flex min-w-0 items-center justify-between gap-2">
+          <Breadcrumb className="min-w-0">
+            <BreadcrumbList className="flex-nowrap gap-1.5 sm:gap-2">
+              <BreadcrumbItem>
+                <BreadcrumbLink asChild>
+                  <Link to="/issues">Issues</Link>
+                </BreadcrumbLink>
+              </BreadcrumbItem>
+              {fields.project && (
+                <>
+                  <BreadcrumbSeparator>/</BreadcrumbSeparator>
+                  <BreadcrumbItem className="min-w-0">
+                    <span className="truncate" title={fields.project.name}>
+                      {fields.project.name}
+                    </span>
+                  </BreadcrumbItem>
+                </>
+              )}
+              {fields.issuetype && (
+                <>
+                  <BreadcrumbSeparator>/</BreadcrumbSeparator>
+                  <BreadcrumbItem>
+                    <IssueTypeBadge name={fields.issuetype.name} />
+                  </BreadcrumbItem>
+                </>
+              )}
+              <BreadcrumbSeparator>/</BreadcrumbSeparator>
+              <BreadcrumbItem>
+                <BreadcrumbPage className="whitespace-nowrap">
+                  <Badge variant="issueKey" className="font-mono">
+                    {issue.key}
+                  </Badge>
+                </BreadcrumbPage>
+              </BreadcrumbItem>
+            </BreadcrumbList>
+          </Breadcrumb>
+          <div className="flex shrink-0 items-center gap-0.5">
+            <Button
+              variant="ghost"
+              size="xs"
+              aria-label="Copy key"
+              title="Copy key"
+              onClick={() => void copyKey()}
+            >
               <Copy data-icon="inline-start" />
-              Copy key
+              <span className="hidden xl:inline">Copy key</span>
             </Button>
             {jiraSiteUrl && (
-              <Button variant="outline" size="sm" asChild>
+              <Button variant="ghost" size="xs" asChild>
                 <a
                   href={`${jiraSiteUrl}/browse/${encodeURIComponent(issue.key)}`}
                   target="_blank"
                   rel="noreferrer"
+                  aria-label="Open in Jira"
+                  title="Open in Jira"
                 >
                   <ExternalLink data-icon="inline-start" />
-                  Open in Jira
+                  <span className="hidden xl:inline">Open in Jira</span>
                 </a>
               </Button>
             )}
+            <Separator
+              orientation="vertical"
+              className="mx-1 h-4 self-center"
+            />
             <Button
-              variant="outline"
-              size="sm"
+              variant="ghost"
+              size="xs"
               disabled={refreshing}
+              aria-label="Refresh"
+              title="Refresh"
               onClick={() => void refresh()}
             >
               {refreshing ? (
@@ -159,20 +215,13 @@ function IssueContent({
               ) : (
                 <RefreshCw data-icon="inline-start" />
               )}
-              Refresh
+              <span className="hidden xl:inline">Refresh</span>
             </Button>
           </div>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Badge variant="issueKey" className="font-mono">
-            {issue.key}
-          </Badge>
-          {fields.issuetype && <IssueTypeBadge name={fields.issuetype.name} />}
-          <StatusBadge status={fields.status} />
-        </div>
         {summary === undefined ? (
           <div className="flex items-start gap-2">
-            <h1 className="min-w-0 text-3xl font-semibold tracking-tight wrap-break-word">
+            <h1 className="min-w-0 text-2xl font-semibold tracking-tight text-balance wrap-break-word">
               {fields.summary}
             </h1>
             {detail.editmeta.fields?.summary && (
@@ -228,129 +277,119 @@ function IssueContent({
             </FieldGroup>
           </form>
         )}
-        {fields.project && (
-          <p className="text-sm text-muted-foreground">{fields.project.name}</p>
-        )}
       </div>
-      <div className="grid min-w-0 items-start gap-5 lg:grid-cols-[minmax(0,1.9fr)_minmax(18rem,1fr)]">
-        <div className="flex min-w-0 flex-col gap-5">
-          <Card>
-            <CardHeader>
-              <div className="flex items-center justify-between gap-3">
-                <CardTitle>Description</CardTitle>
-                {detail.editmeta.fields?.description &&
-                  description === undefined && (
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={() =>
-                        setDescription(toMarkdown(fields.description))
-                      }
-                    >
-                      <Pencil data-icon="inline-start" />
-                      Edit
-                    </Button>
-                  )}
-              </div>
-            </CardHeader>
-            <CardContent>
-              {description === undefined ? (
-                <ADF
-                  document={fields.description}
-                  attachments={fields.attachment}
-                  mediaIds={detail.mediaIds}
-                />
-              ) : (
-                <form
-                  onSubmit={(event) => {
-                    event.preventDefault()
-                    if (description === toMarkdown(fields.description)) {
-                      setDescription(undefined)
-                      return
+      <div className="flex min-w-0 flex-col gap-4 lg:col-start-1 lg:row-start-2">
+        <Card>
+          <CardHeader>
+            <div className="flex items-center justify-between gap-3">
+              <CardTitle>Description</CardTitle>
+              {detail.editmeta.fields?.description &&
+                description === undefined && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() =>
+                      setDescription(toMarkdown(fields.description))
                     }
-                    update.mutate(
-                      { markdown: { description } },
-                      { onSuccess: () => setDescription(undefined) }
-                    )
-                  }}
-                >
-                  <FieldGroup className="gap-3">
-                    <Field>
-                      <FieldLabel
-                        htmlFor="edit-description"
-                        className="sr-only"
-                      >
-                        Description
-                      </FieldLabel>
-                      <Textarea
-                        autoFocus
-                        id="edit-description"
-                        rows={10}
-                        value={description}
-                        onChange={(e) => setDescription(e.target.value)}
-                      />
-                      <FieldDescription>
-                        Markdown formatting is supported.
-                      </FieldDescription>
-                    </Field>
-                    <Field orientation="horizontal">
-                      <Button type="submit" disabled={update.isPending}>
-                        {update.isPending && (
-                          <Spinner data-icon="inline-start" />
-                        )}
-                        Save description
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="outline"
-                        onClick={() => setDescription(undefined)}
-                      >
-                        Cancel
-                      </Button>
-                    </Field>
-                  </FieldGroup>
-                </form>
-              )}
-            </CardContent>
-          </Card>
-          <Attachments attachments={fields.attachment ?? []} />
-          <LinkedItems
-            issue={issue}
-            children={detail.children}
-            token={detail.childrenNextPageToken}
-          />
-          <Card>
-            <CardHeader>
-              <CardTitle>Discussion and history</CardTitle>
-              <CardDescription>
-                Read the conversation or review Jira field changes.
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <Tabs value={tab} onValueChange={setTab} className="gap-4">
-                <TabsList>
-                  <TabsTrigger value="comments">Comments</TabsTrigger>
-                  <TabsTrigger value="activity">Activity</TabsTrigger>
-                </TabsList>
-                <TabsContent value="comments">
-                  {tab === "comments" && (
-                    <CommentsPanel
-                      issueKey={issue.key}
-                      accountId={accountId}
-                      attachments={fields.attachment}
-                      mediaIds={detail.mediaIds}
+                  >
+                    <Pencil data-icon="inline-start" />
+                    Edit
+                  </Button>
+                )}
+            </div>
+          </CardHeader>
+          <CardContent>
+            {description === undefined ? (
+              <ADF
+                document={fields.description}
+                attachments={fields.attachment}
+                mediaIds={detail.mediaIds}
+              />
+            ) : (
+              <form
+                onSubmit={(event) => {
+                  event.preventDefault()
+                  if (description === toMarkdown(fields.description)) {
+                    setDescription(undefined)
+                    return
+                  }
+                  update.mutate(
+                    { markdown: { description } },
+                    { onSuccess: () => setDescription(undefined) }
+                  )
+                }}
+              >
+                <FieldGroup className="gap-3">
+                  <Field>
+                    <FieldLabel htmlFor="edit-description" className="sr-only">
+                      Description
+                    </FieldLabel>
+                    <Textarea
+                      autoFocus
+                      id="edit-description"
+                      rows={10}
+                      value={description}
+                      onChange={(e) => setDescription(e.target.value)}
                     />
-                  )}
-                </TabsContent>
-                <TabsContent value="activity">
-                  {tab === "activity" && <ActivityPanel issueKey={issue.key} />}
-                </TabsContent>
-              </Tabs>
-            </CardContent>
-          </Card>
-        </div>
-        <Properties detail={detail} />
+                    <FieldDescription>
+                      Markdown formatting is supported.
+                    </FieldDescription>
+                  </Field>
+                  <Field orientation="horizontal">
+                    <Button type="submit" disabled={update.isPending}>
+                      {update.isPending && <Spinner data-icon="inline-start" />}
+                      Save description
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={() => setDescription(undefined)}
+                    >
+                      Cancel
+                    </Button>
+                  </Field>
+                </FieldGroup>
+              </form>
+            )}
+          </CardContent>
+        </Card>
+        <Attachments attachments={fields.attachment ?? []} />
+        <LinkedItems
+          issue={issue}
+          children={detail.children}
+          token={detail.childrenNextPageToken}
+        />
+        <Card>
+          <CardHeader>
+            <CardTitle>Discussion and history</CardTitle>
+            <CardDescription>
+              Read the conversation or review Jira field changes.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <Tabs value={tab} onValueChange={setTab} className="gap-4">
+              <TabsList>
+                <TabsTrigger value="comments">Comments</TabsTrigger>
+                <TabsTrigger value="activity">Activity</TabsTrigger>
+              </TabsList>
+              <TabsContent value="comments">
+                {tab === "comments" && (
+                  <CommentsPanel
+                    issueKey={issue.key}
+                    currentUser={currentUser}
+                    attachments={fields.attachment}
+                    mediaIds={detail.mediaIds}
+                  />
+                )}
+              </TabsContent>
+              <TabsContent value="activity">
+                {tab === "activity" && <ActivityPanel issueKey={issue.key} />}
+              </TabsContent>
+            </Tabs>
+          </CardContent>
+        </Card>
       </div>
-    </>
+      <Properties detail={detail} />
+    </div>
   )
 }

@@ -6,28 +6,28 @@ import (
 	"encoding/json"
 	"errors"
 	"strconv"
-	"strings"
 )
 
 type TableColumns struct {
-	Order  []string `json:"order"`
-	Hidden []string `json:"hidden"`
+	Order  []string       `json:"order"`
+	Hidden []string       `json:"hidden"`
+	Widths map[string]int `json:"widths"`
 }
 type Preferences struct {
-	Columns        TableColumns      `json:"columns"`
-	PinnedProjects []string          `json:"pinnedProjects"`
-	BoardViews     map[string]string `json:"boardViews"`
+	Columns      TableColumns      `json:"columns"`
+	PinnedBoards []string          `json:"pinnedBoards"`
+	BoardViews   map[string]string `json:"boardViews"`
 }
 type PreferenceUpdate struct {
-	Columns        *TableColumns     `json:"columns"`
-	PinnedProjects *[]string         `json:"pinnedProjects"`
-	BoardViews     map[string]string `json:"boardViews"`
+	Columns      *TableColumns     `json:"columns"`
+	PinnedBoards *[]string         `json:"pinnedBoards"`
+	BoardViews   map[string]string `json:"boardViews"`
 }
 
 const readPreferences = "SELECT preferences FROM user_preferences WHERE user_id=?"
 
 func scanPreferences(row *sql.Row) (Preferences, error) {
-	prefs := Preferences{Columns: TableColumns{Order: []string{}, Hidden: []string{}}, PinnedProjects: []string{}, BoardViews: map[string]string{}}
+	prefs := Preferences{Columns: TableColumns{Order: []string{}, Hidden: []string{}, Widths: map[string]int{}}, PinnedBoards: []string{}, BoardViews: map[string]string{}}
 	var raw []byte
 	err := row.Scan(&raw)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -56,10 +56,14 @@ func (s *SQLite) SavePreferences(ctx context.Context, user string, update Prefer
 			return err
 		}
 		if update.Columns != nil {
-			prefs.Columns = *update.Columns
+			prefs.Columns.Order = update.Columns.Order
+			prefs.Columns.Hidden = update.Columns.Hidden
+			if update.Columns.Widths != nil {
+				prefs.Columns.Widths = update.Columns.Widths
+			}
 		}
-		if update.PinnedProjects != nil {
-			prefs.PinnedProjects = *update.PinnedProjects
+		if update.PinnedBoards != nil {
+			prefs.PinnedBoards = *update.PinnedBoards
 		}
 		for id, view := range update.BoardViews {
 			prefs.BoardViews[id] = view
@@ -81,18 +85,27 @@ func (u PreferenceUpdate) validate() error {
 		!uniqueValues(u.Columns.Hidden, len(columns)-1, func(v string) bool { return columns[v] })) {
 		return ErrInvalid
 	}
-	if u.PinnedProjects != nil && (*u.PinnedProjects == nil || !uniqueValues(*u.PinnedProjects, 500, func(v string) bool {
-		return v != "" && len(v) <= 255 && strings.TrimSpace(v) == v
-	})) {
+	if u.Columns != nil {
+		for column, width := range u.Columns.Widths {
+			if !columns[column] || width < 60 || width > 1200 {
+				return ErrInvalid
+			}
+		}
+	}
+	if u.PinnedBoards != nil && (*u.PinnedBoards == nil || !uniqueValues(*u.PinnedBoards, 500, validBoardID)) {
 		return ErrInvalid
 	}
 	for id, view := range u.BoardViews {
-		board, err := strconv.Atoi(id)
-		if err != nil || board < 1 || strconv.Itoa(board) != id || (view != "list" && view != "kanban") {
+		if !validBoardID(id) || (view != "list" && view != "kanban") {
 			return ErrInvalid
 		}
 	}
 	return nil
+}
+
+func validBoardID(id string) bool {
+	board, err := strconv.Atoi(id)
+	return err == nil && board > 0 && strconv.Itoa(board) == id
 }
 
 func uniqueValues(values []string, limit int, valid func(string) bool) bool {

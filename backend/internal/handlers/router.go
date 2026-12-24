@@ -20,14 +20,15 @@ import (
 )
 
 type server struct {
-	store store.Store
-	auth  auth.Service
-	keys  *crypto.Keys
-	cache *cache.Cache
+	store   store.Store
+	auth    auth.Service
+	keys    *crypto.Keys
+	cache   *cache.Cache
+	avatars *avatarCache
 }
 
 func Router(db store.Store, keys *crypto.Keys, cfg config.Config) *gin.Engine {
-	s := server{store: db, auth: auth.Service{Store: db, Keys: keys, Secure: cfg.SecureCookie}, keys: keys, cache: cache.New(7 * time.Minute)}
+	s := server{store: db, auth: auth.Service{Store: db, Keys: keys, Secure: cfg.SecureCookie}, keys: keys, cache: cache.New(7 * time.Minute), avatars: newAvatarCache()}
 	r := gin.New()
 	_ = r.SetTrustedProxies(nil)
 	r.Use(gin.Recovery(), originGuard(cfg.Origins))
@@ -66,6 +67,7 @@ func Router(db store.Store, keys *crypto.Keys, cfg config.Config) *gin.Engine {
 	cloud.GET("/fields", s.fields)
 	cloud.GET("/meta", s.metadata)
 	cloud.GET("/users", s.users)
+	cloud.GET("/avatar", s.avatar)
 	cloud.GET("/dashboard", s.dashboard)
 	cloud.POST("/search", s.search)
 	cloud.GET("/quick-search", s.quickSearch)

@@ -16,12 +16,16 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"unbloated-jira/internal/jira"
+	"unbloated-jira/internal/store"
 )
 
 var idPattern = regexp.MustCompile(`^[1-9][0-9]*$`)
 
 func (s server) memo(c *gin.Context, key string, load func() (json.RawMessage, error)) (json.RawMessage, error) {
-	u := user(c)
+	return s.memoUser(user(c), key, load)
+}
+
+func (s server) memoUser(u store.User, key string, load func() (json.RawMessage, error)) (json.RawMessage, error) {
 	signature := sha256.Sum256(u.Credentials)
 	return s.cache.Get(u.ID, fmt.Sprintf("%x:%s", signature, key), load)
 }
@@ -252,7 +256,12 @@ func (s server) comments(c *gin.Context) {
 }
 func (s server) activity(c *gin.Context) {
 	if key := keyParam(c); key != "" {
-		data, err := cloud(c).Raw(c.Request.Context(), jira.IssuePath(key)+"/changelog"+pageParams(c))
+		start, _ := strconv.Atoi(c.Query("startAt"))
+		size, _ := strconv.Atoi(c.Query("maxResults"))
+		if size < 1 {
+			size = 50
+		}
+		data, err := cloud(c).Changelog(c.Request.Context(), key, max(0, start), size)
 		result(c, 200, data, err)
 	}
 }
@@ -363,6 +372,30 @@ func (s server) ownsComment(c *gin.Context, key, id string) bool {
 		return false
 	}
 	return true
+}
+
+func (s server) avatar(c *gin.Context) {
+	s.serveAvatar(c, cloud(c).Avatar)
+}
+
+func (s server) serveAvatar(c *gin.Context, fetch func(context.Context, *url.URL) (jira.Avatar, error)) {
+	target, err := cloud(c).AvatarURL(c.Query("url"))
+	if err != nil {
+		failure(c, err)
+		return
+	}
+	u := user(c)
+	signature := sha256.Sum256(u.Credentials)
+	key := fmt.Sprintf("%s:%x:%s", u.ID, signature, target.String())
+	image, err := s.avatars.get(key, func() (jira.Avatar, error) { return fetch(c.Request.Context(), target) })
+	if err != nil {
+		failure(c, err)
+		return
+	}
+	c.Header("Cache-Control", "private, max-age=86400")
+	c.Writer.Header().Add("Vary", "Cookie")
+	c.Header("Content-Security-Policy", "default-src 'none'; sandbox")
+	c.Data(http.StatusOK, image.ContentType, image.Data)
 }
 
 func (s server) attachment(c *gin.Context) {

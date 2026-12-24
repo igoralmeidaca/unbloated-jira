@@ -8,8 +8,10 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"net/url"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -343,5 +345,149 @@ func TestQuickSearchRanksPickerAndFallsBack(t *testing.T) {
 	page, err := client.QuickSearch(t.Context(), "text query")
 	if err != nil || len(page.Issues) != 1 || page.Issues[0].Key != "QA-1" {
 		t.Fatalf("JQL fallback: %+v %v", page, err)
+	}
+}
+
+func TestAvatarURLAndPublicAddresses(t *testing.T) {
+	const site = "https://work.atlassian.net"
+	for _, raw := range []string{
+		site + "/secure/useravatar", "https://avatar-management--avatars.us-west-2.prod.public.atl-paas.net/123",
+		"https://avatar-management.services.atlassian.com/123", "https://secure.gravatar.com/avatar/123",
+		"https://i0.wp.com/example/avatar", "https://media.atlassian.net:443/image",
+	} {
+		if _, err := validateAvatarURL(raw, site); err != nil {
+			t.Errorf("valid avatar URL %q: %v", raw, err)
+		}
+	}
+	for _, raw := range []string{
+		"http://work.atlassian.net/avatar", "https://work.atlassian.net:8443/avatar",
+		"https://user@work.atlassian.net/avatar", "https://work.atlassian.net.evil.example/avatar",
+		"https://work.atlassian.net./avatar", "https://127.0.0.1/avatar", "https://[::1]/avatar",
+		"https://169.254.169.254/avatar", "https://notgravatar.com/avatar",
+		"//secure.gravatar.com/avatar", "https://secure.gravatar.com/avatar#fragment",
+	} {
+		if _, err := validateAvatarURL(raw, site); err == nil {
+			t.Errorf("accepted unsupported avatar URL %q", raw)
+		}
+	}
+	for _, ip := range []string{"127.0.0.1", "10.0.0.1", "169.254.169.254", "100.64.0.4", "::1", "fc00::1", "::ffff:127.0.0.1", "64:ff9b::a00:1", "2002:7f00:1::", "192.0.2.4"} {
+		if publicAvatarIP(netip.MustParseAddr(ip)) {
+			t.Errorf("accepted non-public avatar address %s", ip)
+		}
+	}
+	if !publicAvatarIP(netip.MustParseAddr("8.8.8.8")) || !publicAvatarIP(netip.MustParseAddr("2606:4700:4700::1111")) {
+		t.Fatal("public IPv4 and IPv6 addresses should be eligible")
+	}
+}
+
+type avatarRoundTripper func(*http.Request) (*http.Response, error)
+
+func (f avatarRoundTripper) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+func TestAvatarAuthenticationRedirectsAndImageValidation(t *testing.T) {
+	client := New(Credentials{SiteURL: "https://work.atlassian.net", Email: "jira@example.test", Token: "sample-token"})
+	png := "\x89PNG\r\n\x1a\n"
+	calls := 0
+	transport := avatarRoundTripper(func(req *http.Request) (*http.Response, error) {
+		calls++
+		res := &http.Response{StatusCode: 200, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(png))}
+		switch req.URL.Hostname() {
+		case "work.atlassian.net":
+			email, token, ok := req.BasicAuth()
+			if !ok || email != "jira@example.test" || token != "sample-token" {
+				t.Error("Jira host did not receive its Basic Auth header")
+			}
+			res.StatusCode = http.StatusFound
+			res.Header.Set("Location", "https://secure.gravatar.com/avatar/123")
+			if req.URL.Path == "/blocked" {
+				res.Header.Set("Location", "https://127.0.0.1/avatar")
+			}
+		case "secure.gravatar.com":
+			if req.Header.Get("Authorization") != "" {
+				t.Error("sent Jira authorization to avatar CDN")
+			}
+			res.Header.Set("Content-Type", "image/png")
+			if req.URL.Path == "/invalid" {
+				res.Body = io.NopCloser(strings.NewReader("<html>invalid</html>"))
+			}
+		default:
+			t.Errorf("request reached disallowed host %s", req.URL)
+		}
+		return res, nil
+	})
+	test := func(raw string) (Avatar, error) {
+		u, err := client.AvatarURL(raw)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return client.fetchAvatar(t.Context(), u, transport)
+	}
+	image, err := test("https://work.atlassian.net/avatar")
+	if err != nil || image.ContentType != "image/png" || string(image.Data) != png || calls != 2 {
+		t.Fatalf("redirected avatar: %+v, %v, %d calls", image, err, calls)
+	}
+	if _, err = test("https://work.atlassian.net/blocked"); err == nil || calls != 3 {
+		t.Fatalf("unsafe redirect: %v, %d calls", err, calls)
+	}
+	if _, err = test("https://secure.gravatar.com/invalid"); err == nil {
+		t.Fatal("accepted incorrect image MIME")
+	}
+}
+
+func TestChangelogNewestFirst(t *testing.T) {
+	for _, test := range []struct {
+		name      string
+		ids       []int
+		size      int
+		wantPages [][]string
+	}{
+		{name: "single page ascending", ids: []int{1, 2, 10}, size: 10, wantPages: [][]string{{"10", "2", "1"}}},
+		{name: "multi-page ascending", ids: []int{1, 2, 10, 11, 12, 13, 14}, size: 3, wantPages: [][]string{{"14", "13", "12"}, {"11", "10", "2"}, {"1"}}},
+		{name: "multi-page descending", ids: []int{14, 13, 12, 11, 10, 2, 1}, size: 3, wantPages: [][]string{{"14", "13", "12"}, {"11", "10", "2"}, {"1"}}},
+		{name: "numeric ties across page boundaries", ids: []int{1, 20, 10, 2, 14}, size: 2, wantPages: [][]string{{"14", "20"}, {"10", "2"}, {"1"}}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path != IssuePath("QA-1")+"/changelog" {
+					t.Errorf("wrong changelog request: %s", r.URL)
+					http.NotFound(w, r)
+					return
+				}
+				offset, _ := strconv.Atoi(r.URL.Query().Get("startAt"))
+				size, _ := strconv.Atoi(r.URL.Query().Get("maxResults"))
+				values := []map[string]any{}
+				for _, id := range test.ids[offset:min(len(test.ids), offset+size)] {
+					day := id
+					if id == 10 || id == 20 {
+						day = 2
+					} // Exercise numeric ordering at the same timestamp.
+					values = append(values, map[string]any{"id": strconv.Itoa(id), "created": fmt.Sprintf("2026-12-%02dT10:00:00.000+0000", day), "author": map[string]any{"avatarUrls": map[string]string{"48x48": "https://work.atlassian.net/avatar"}}})
+				}
+				_ = json.NewEncoder(w).Encode(map[string]any{"startAt": offset, "maxResults": size, "total": len(test.ids), "isLast": offset+len(values) >= len(test.ids), "values": values})
+			}))
+			defer upstream.Close()
+			client := New(Credentials{SiteURL: upstream.URL})
+			for index, want := range test.wantPages {
+				offset := index * test.size
+				page, err := client.Changelog(t.Context(), "QA-1", offset, test.size)
+				if err != nil || page.StartAt != offset || page.MaxResults != test.size || page.Total != len(test.ids) || page.IsLast != (index == len(test.wantPages)-1) {
+					t.Fatalf("page %d: %+v %v", index, page, err)
+				}
+				var got []string
+				for _, raw := range page.Values {
+					var entry struct {
+						ID     string
+						Author Profile
+					}
+					if err := json.Unmarshal(raw, &entry); err != nil || entry.Author.AvatarURLs["48x48"] == "" {
+						t.Fatalf("changelog entry: %s %v", raw, err)
+					}
+					got = append(got, entry.ID)
+				}
+				if !reflect.DeepEqual(got, want) {
+					t.Fatalf("page %d = %v, want %v", index, got, want)
+				}
+			}
+		})
 	}
 }

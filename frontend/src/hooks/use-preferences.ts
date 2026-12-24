@@ -6,10 +6,11 @@ export type BoardView = "list" | "kanban"
 export interface TableColumns {
   order: string[]
   hidden: string[]
+  widths: Record<string, number>
 }
 interface Preferences {
   columns: TableColumns
-  pinnedProjects: string[]
+  pinnedBoards: string[]
   boardViews: Record<string, BoardView>
 }
 const key = ["preferences"]

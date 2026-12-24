@@ -8,9 +8,12 @@ import (
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
+	"net/url"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"unbloated-jira/internal/config"
@@ -61,6 +64,7 @@ func TestLocalAccountWorkspaceAndExport(t *testing.T) {
 		return res, data
 	}
 	request("GET", "/api/preferences", "", 401)
+	request("GET", "/api/jira/avatar", "", 401)
 	request("GET", "/api/auth/me", "", 401)
 	res, profile := request("POST", "/api/auth/register", `{"name":"Local User","email":"local@example.test","password":"test-password-123"}`, 201)
 	cookies := res.Cookies()
@@ -84,6 +88,7 @@ func TestLocalAccountWorkspaceAndExport(t *testing.T) {
 		SiteURL: "https://work.atlassian.net",
 		Email:   "jira@example.test",
 		Token:   "jira-private-token",
+		Profile: jira.Profile{AccountID: "abc", DisplayName: "Local Jira User", AvatarURLs: map[string]string{"48x48": "https://work.atlassian.net/avatar"}},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -97,12 +102,13 @@ func TestLocalAccountWorkspaceAndExport(t *testing.T) {
 	}
 	_, data = request("GET", "/api/auth/me", "", 200)
 	if !bytes.Contains(data, []byte(`"jiraSiteUrl":"https://work.atlassian.net"`)) ||
+		!bytes.Contains(data, []byte(`"avatarUrls":{"48x48":"https://work.atlassian.net/avatar"}`)) ||
 		bytes.Contains(data, []byte("jira-private-token")) || bytes.Contains(data, []byte("jira@example.test")) {
 		t.Fatalf("configured profile: %s", data)
 	}
 	request("PUT", "/api/templates", `{"issueType":"Bug","fields":["status","customfield_123"]}`, 204)
 	request("POST", "/api/filters", `{"name":"My issues","mode":"jql","jql":"assignee = currentUser()","basicCriteria":{},"pinned":true}`, 201)
-	request("PUT", "/api/preferences", `{"columns":{"order":["reporter","issue"],"hidden":["project"]},"pinnedProjects":["ENG"],"boardViews":{"7":"kanban"}}`, 200)
+	request("PUT", "/api/preferences", `{"columns":{"order":["reporter","issue"],"hidden":["project"]},"pinnedBoards":["7"],"boardViews":{"7":"kanban"}}`, 200)
 	_, savedPreferences := request("GET", "/api/preferences", "", 200)
 	if !bytes.Contains(savedPreferences, []byte(`"7":"kanban"`)) {
 		t.Fatalf("preferences were not saved: %s", savedPreferences)
@@ -112,7 +118,7 @@ func TestLocalAccountWorkspaceAndExport(t *testing.T) {
 		if !strings.Contains(response.Header.Get("Content-Disposition"), "attachment") || !json.Valid(export) {
 			t.Fatalf("export: %s", export)
 		}
-		for _, secret := range []string{"local@example.test", "test-password", "credentials", "sessions", "token", "pinnedProjects", "boardViews"} {
+		for _, secret := range []string{"local@example.test", "test-password", "credentials", "sessions", "token", "pinnedBoards", "boardViews"} {
 			if strings.Contains(string(export), secret) {
 				t.Errorf("%s export contains %s", kind, secret)
 			}
@@ -124,4 +130,67 @@ func TestLocalAccountWorkspaceAndExport(t *testing.T) {
 	request("GET", "/api/auth/me", "", 401)
 	request("POST", "/api/auth/login", `{"email":"local@example.test","password":"test-password-123"}`, 401)
 	request("POST", "/api/auth/login", `{"email":"local@example.test","password":"test-password-456"}`, 200)
+}
+
+func TestAvatarHandlerCachesByUser(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	app := gin.New()
+	s := server{avatars: newAvatarCache()}
+	hits := 0
+	app.GET("/avatar", func(c *gin.Context) {
+		c.Set("user", store.User{ID: c.GetHeader("Test-User")})
+		c.Set("jira", jira.New(jira.Credentials{SiteURL: "https://work.atlassian.net"}))
+		s.serveAvatar(c, func(_ context.Context, target *url.URL) (jira.Avatar, error) {
+			hits++
+			return jira.Avatar{Data: []byte(target.Path), ContentType: "image/png"}, nil
+		})
+	})
+	request := func(user, raw string, want int) *httptest.ResponseRecorder {
+		t.Helper()
+		req := httptest.NewRequest(http.MethodGet, "/avatar?url="+url.QueryEscape(raw), nil)
+		req.Header.Set("Test-User", user)
+		res := httptest.NewRecorder()
+		app.ServeHTTP(res, req)
+		if res.Code != want {
+			t.Fatalf("status = %d, want %d: %s", res.Code, want, res.Body)
+		}
+		return res
+	}
+	const image = "https://work.atlassian.net/avatar.png"
+	res := request("alice", image, 200)
+	request("alice", image, 200)
+	if hits != 1 || res.Header().Get("Cache-Control") != "private, max-age=86400" ||
+		res.Header().Get("Content-Security-Policy") != "default-src 'none'; sandbox" ||
+		res.Header().Get("Content-Type") != "image/png" || res.Body.String() != "/avatar.png" {
+		t.Fatalf("avatar response: hits=%d, headers=%v, data=%s", hits, res.Header(), res.Body)
+	}
+	request("bob", image, 200)
+	request("alice", "http://127.0.0.1/image", 400)
+	if hits != 2 {
+		t.Fatalf("expected one fetch per user and none for a rejected URL, got %d", hits)
+	}
+}
+
+func TestAvatarCacheEvictsOldAndExpiredEntries(t *testing.T) {
+	cache := newAvatarCache()
+	fetches := 0
+	load := func() (jira.Avatar, error) {
+		fetches++
+		return jira.Avatar{Data: []byte("image"), ContentType: "image/png"}, nil
+	}
+	for i := range avatarEntries + 1 {
+		if _, err := cache.get(strconv.Itoa(i), load); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(cache.items) != avatarEntries || cache.items["0"] != nil {
+		t.Fatal("cache should evict oldest avatar at capacity")
+	}
+	element := cache.items["1"]
+	entry := element.Value.(avatarEntry)
+	entry.expires = time.Now().Add(-time.Second)
+	element.Value = entry
+	if _, err := cache.get("1", load); err != nil || fetches != avatarEntries+2 {
+		t.Fatalf("expired avatar was not fetched again: %d %v", fetches, err)
+	}
 }
