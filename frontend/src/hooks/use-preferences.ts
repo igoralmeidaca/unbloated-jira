@@ -1,0 +1,34 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { toast } from "sonner"
+import { api } from "@/lib/api"
+
+export type BoardView = "list" | "kanban"
+export interface TableColumns {
+  order: string[]
+  hidden: string[]
+}
+interface Preferences {
+  columns: TableColumns
+  pinnedProjects: string[]
+  boardViews: Record<string, BoardView>
+}
+const key = ["preferences"]
+
+export function usePreferences() {
+  const client = useQueryClient()
+  const preferences = useQuery({
+    queryKey: key,
+    queryFn: ({ signal }) =>
+      api<Preferences>("/preferences", "GET", undefined, signal),
+  })
+  const save = useMutation({
+    scope: { id: "workspace-preferences" },
+    mutationFn: async (change: Partial<Preferences>) => {
+      await client.cancelQueries({ queryKey: key })
+      return api<Preferences>("/preferences", "PUT", change)
+    },
+    onSuccess: (value) => client.setQueryData(key, value),
+    onError: (error) => toast.error(error.message),
+  })
+  return { preferences, save }
+}

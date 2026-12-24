@@ -1,3 +1,6 @@
+import { Button } from "@/components/ui/button"
+import { Lightbox, previewable } from "./lightbox"
+import { useState } from "react"
 import { Fragment, type ReactNode } from "react"
 import { Badge } from "@/components/ui/badge"
 import { Separator } from "@/components/ui/separator"
@@ -20,10 +23,13 @@ function safeURL(url: string) {
 function render(
   node: Node,
   attachments: Attachment[],
-  mediaIds: Record<string, string>
+  mediaIds: Record<string, string>,
+  onPreview: (attachment: Attachment) => void
 ): ReactNode {
   const content = node.content?.map((child, index) => (
-    <Fragment key={index}>{render(child, attachments, mediaIds)}</Fragment>
+    <Fragment key={index}>
+      {render(child, attachments, mediaIds, onPreview)}
+    </Fragment>
   ))
   switch (node.type) {
     case "doc":
@@ -148,20 +154,22 @@ function render(
         (item) =>
           item.id === (mediaIds[id] ?? id) || (alt && item.filename === alt)
       )
-      if (attachment?.mimeType.startsWith("image/"))
+      if (attachment && previewable(attachment.mimeType))
         return (
-          <a
-            href={attachmentPath(attachment.id)}
-            target="_blank"
-            rel="noreferrer"
+          <Button
+            type="button"
+            variant="ghost"
+            className="h-auto p-0"
+            aria-label={`Preview ${attachment.filename}`}
+            onClick={() => onPreview(attachment)}
           >
             <img
               loading="lazy"
-              className="max-h-80 max-w-full object-contain"
+              className="max-h-80 max-w-full rounded-lg object-contain"
               src={attachmentPath(attachment.id, "?thumbnail=true")}
               alt={attachment.filename}
             />
-          </a>
+          </Button>
         )
       if (attachment)
         return (
@@ -198,15 +206,28 @@ export function ADF({
   attachments?: Attachment[]
   mediaIds?: Record<string, string>
 }) {
+  const [active, setActive] = useState<Attachment>()
   if (!document?.content?.length)
     return <p className="text-sm text-muted-foreground">No description.</p>
-  return <div className="adf">{render(document, attachments, mediaIds)}</div>
+  return (
+    <>
+      <div className="adf">
+        {render(document, attachments, mediaIds, setActive)}
+      </div>
+      <Lightbox attachment={active} close={() => setActive(undefined)} />
+    </>
+  )
 }
 
-export function toMarkdown(node?: Node | null): string {
+export function toMarkdown(
+  node?: Node | null,
+  mention?: (node: Node) => string
+): string {
   if (!node) return ""
   const join = (separator = "") =>
-    (node.content ?? []).map(toMarkdown).join(separator)
+    (node.content ?? [])
+      .map((child) => toMarkdown(child, mention))
+      .join(separator)
   switch (node.type) {
     case "doc":
       return join("\n\n")
@@ -267,7 +288,10 @@ export function toMarkdown(node?: Node | null): string {
               : `${(Number(node.attrs?.order) || 1) + index}. `
           return (
             prefix +
-            toMarkdown(item).replaceAll("\n", "\n" + " ".repeat(prefix.length))
+            toMarkdown(item, mention).replaceAll(
+              "\n",
+              "\n" + " ".repeat(prefix.length)
+            )
           )
         })
         .join("\n")
@@ -277,9 +301,9 @@ export function toMarkdown(node?: Node | null): string {
       const [first, ...rest] = node.content ?? []
       return first
         ? [
-            toMarkdown(first),
+            toMarkdown(first, mention),
             "| " + "--- | ".repeat(first.content?.length ?? 0),
-            ...rest.map(toMarkdown),
+            ...rest.map((child) => toMarkdown(child, mention)),
           ].join("\n")
         : ""
     }
@@ -289,6 +313,7 @@ export function toMarkdown(node?: Node | null): string {
     case "tableHeader":
       return join(" ").replaceAll("|", "\\|")
     case "mention":
+      return mention?.(node) ?? attr(node, "text")
     case "emoji":
     case "status":
       return attr(node, "text") || attr(node, "shortName")

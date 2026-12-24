@@ -60,6 +60,7 @@ func TestLocalAccountWorkspaceAndExport(t *testing.T) {
 		}
 		return res, data
 	}
+	request("GET", "/api/preferences", "", 401)
 	request("GET", "/api/auth/me", "", 401)
 	res, profile := request("POST", "/api/auth/register", `{"name":"Local User","email":"local@example.test","password":"test-password-123"}`, 201)
 	cookies := res.Cookies()
@@ -101,12 +102,17 @@ func TestLocalAccountWorkspaceAndExport(t *testing.T) {
 	}
 	request("PUT", "/api/templates", `{"issueType":"Bug","fields":["status","customfield_123"]}`, 204)
 	request("POST", "/api/filters", `{"name":"My issues","mode":"jql","jql":"assignee = currentUser()","basicCriteria":{},"pinned":true}`, 201)
+	request("PUT", "/api/preferences", `{"columns":{"order":["reporter","issue"],"hidden":["project"]},"pinnedProjects":["ENG"],"boardViews":{"7":"kanban"}}`, 200)
+	_, savedPreferences := request("GET", "/api/preferences", "", 200)
+	if !bytes.Contains(savedPreferences, []byte(`"7":"kanban"`)) {
+		t.Fatalf("preferences were not saved: %s", savedPreferences)
+	}
 	for _, kind := range []string{"templates", "filters"} {
 		response, export := request("GET", "/api/"+kind+"/export", "", 200)
 		if !strings.Contains(response.Header.Get("Content-Disposition"), "attachment") || !json.Valid(export) {
 			t.Fatalf("export: %s", export)
 		}
-		for _, secret := range []string{"local@example.test", "test-password", "credentials", "sessions", "token"} {
+		for _, secret := range []string{"local@example.test", "test-password", "credentials", "sessions", "token", "pinnedProjects", "boardViews"} {
 			if strings.Contains(string(export), secret) {
 				t.Errorf("%s export contains %s", kind, secret)
 			}

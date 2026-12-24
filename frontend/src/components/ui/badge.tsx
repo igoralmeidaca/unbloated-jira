@@ -8,6 +8,13 @@ const badgeVariants = cva(
   {
     variants: {
       variant: {
+        issueKey: "border-border text-brand",
+        red: "bg-tone-red text-tone-red-foreground",
+        amber: "bg-tone-amber text-tone-amber-foreground",
+        blue: "bg-tone-blue text-tone-blue-foreground",
+        gray: "bg-tone-gray text-tone-gray-foreground",
+        green: "bg-tone-green text-tone-green-foreground",
+        violet: "bg-tone-violet text-tone-violet-foreground",
         default: "bg-primary text-primary-foreground [a]:hover:bg-primary/80",
         secondary:
           "bg-secondary text-secondary-foreground [a]:hover:bg-secondary/80",

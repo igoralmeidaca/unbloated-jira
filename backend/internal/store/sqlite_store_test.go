@@ -3,6 +3,7 @@ package store
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -36,7 +37,7 @@ func TestMigrationSessionsAndCredentials(t *testing.T) {
 	if err := s.db.QueryRow("PRAGMA journal_mode").Scan(&wal); err != nil || wal != "wal" {
 		t.Fatalf("WAL=%q err=%v", wal, err)
 	}
-	if err := s.db.QueryRow("PRAGMA user_version").Scan(&version); err != nil || version != 1 {
+	if err := s.db.QueryRow("PRAGMA user_version").Scan(&version); err != nil || version != 2 {
 		t.Fatalf("migration=%d err=%v", version, err)
 	}
 	if err := s.CreateUser(ctx, User{ID: "duplicate", Email: "ALICE@example.test", Name: "Duplicate", Password: []byte("hash")}); !errors.Is(err, ErrConflict) {
@@ -162,5 +163,46 @@ func TestConcurrentWrites(t *testing.T) {
 	data, err := s.Templates(ctx, "alice")
 	if err != nil || len(data.ByIssueType) != 24 {
 		t.Fatalf("got %d entries, %v", len(data.ByIssueType), err)
+	}
+}
+
+func TestPreferencesMigrateAndRemainUserScoped(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "existing.db")
+	old, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := old.Exec(migration + "INSERT INTO users (id,email,name,password) VALUES ('alice','alice@example.test','Alice','hash'),('bob','bob@example.test','Bob','hash');"); err != nil {
+		old.Close()
+		t.Fatal(err)
+	}
+	if err := old.Close(); err != nil {
+		t.Fatal(err)
+	}
+	db, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	ctx := t.Context()
+	pins := []string{"ENG"}
+	first, err := db.SavePreferences(ctx, "alice", PreferenceUpdate{PinnedProjects: &pins, BoardViews: map[string]string{"7": "kanban"}})
+	if err != nil || len(first.PinnedProjects) != 1 {
+		t.Fatalf("saving migrated preferences: %+v %v", first, err)
+	}
+	second, err := db.SavePreferences(ctx, "alice", PreferenceUpdate{
+		Columns:    &TableColumns{Order: []string{"reporter", "issue"}, Hidden: []string{"status"}},
+		BoardViews: map[string]string{"9": "list"},
+	})
+	if err != nil || second.BoardViews["7"] != "kanban" || second.BoardViews["9"] != "list" ||
+		len(second.PinnedProjects) != 1 || second.Columns.Order[0] != "reporter" {
+		t.Fatalf("partial update lost preferences: %+v %v", second, err)
+	}
+	bob, err := db.Preferences(ctx, "bob")
+	if err != nil || len(bob.BoardViews) != 0 || len(bob.PinnedProjects) != 0 || len(bob.Columns.Order) != 0 {
+		t.Fatalf("preferences leaked across users: %+v %v", bob, err)
+	}
+	if _, err := db.SavePreferences(ctx, "alice", PreferenceUpdate{BoardViews: map[string]string{"7": "calendar"}}); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("accepted invalid board view: %v", err)
 	}
 }

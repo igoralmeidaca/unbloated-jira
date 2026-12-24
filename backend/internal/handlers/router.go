@@ -43,6 +43,8 @@ func Router(db store.Store, keys *crypto.Keys, cfg config.Config) *gin.Engine {
 	local := api.Group("", s.requireAuth)
 	local.POST("/auth/logout", s.logout)
 	local.GET("/auth/me", s.me)
+	local.GET("/preferences", s.preferences)
+	local.PUT("/preferences", s.savePreferences)
 	local.PUT("/auth/password", s.password)
 	local.GET("/settings/jira", s.connection)
 	local.PUT("/settings/jira", s.saveConnection)

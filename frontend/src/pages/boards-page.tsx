@@ -1,3 +1,7 @@
+import { usePreferences } from "@/hooks/use-preferences"
+import { usePageTitle } from "@/hooks/use-page-title"
+import { statusTone, toneDot } from "@/components/issues/issue-tones"
+import { Pin, PinOff } from "lucide-react"
 import {
   DndContext,
   KeyboardSensor,
@@ -82,7 +86,19 @@ export function BoardsPage() {
   return boardId ? <Workspace key={boardId} boardId={boardId} /> : <Directory />
 }
 
+const boardTiles = [
+  "bg-lavender text-violet",
+  "bg-mint text-green",
+  "bg-sky text-blue",
+  "bg-peach text-orange",
+]
+
 function Directory() {
+  usePageTitle("Boards")
+  const { preferences, save } = usePreferences()
+  const pins = preferences.data?.pinnedProjects ?? []
+  const isPinned = (board: Board) =>
+    pins.includes(board.location?.projectKey ?? "")
   const [text, setText] = useState("")
   const [kind, setKind] = useState("all")
   const boards = useQuery({
@@ -100,6 +116,11 @@ function Directory() {
         item.location?.projectName,
         item.location?.displayName,
       ].some((value) => value?.toLowerCase().includes(search))
+  )
+  const sorted = items?.toSorted(
+    (a, b) =>
+      Number(isPinned(b)) - Number(isPinned(a)) ||
+      a.name.localeCompare(b.name, undefined, { sensitivity: "base" })
   )
   return (
     <>
@@ -144,40 +165,71 @@ function Directory() {
           {items?.length === 0 && <Nothing title="No boards match" />}
           {!!items?.length && (
             <div className="rounded-lg border">
-              {items.map((board, index) => (
-                <div key={board.id}>
-                  {index > 0 && <Separator />}
-                  <Link
-                    to={`/boards/${board.id}`}
-                    className="flex items-center gap-3 p-3 hover:bg-muted"
-                  >
-                    <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-accent text-accent-ink">
-                      <Columns3 className="size-4" />
-                    </span>
-                    <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                      <span className="truncate font-medium">{board.name}</span>
-                      {board.location && (
-                        <span className="truncate text-xs text-muted-foreground">
-                          {[
-                            board.location.projectName ||
-                              board.location.displayName,
-                            board.location.projectKey,
-                          ]
-                            .filter(
-                              (value, i, parts) =>
-                                value && parts.indexOf(value) === i
-                            )
-                            .join(" · ")}
+              {sorted?.map((board, index) => {
+                const projectKey = board.location?.projectKey
+                const pinned = isPinned(board)
+                return (
+                  <div key={board.id}>
+                    {index > 0 && <Separator />}
+                    <div className="flex items-center gap-1 pr-3">
+                      <Link
+                        to={`/boards/${board.id}`}
+                        className="flex min-w-0 flex-1 items-center gap-3 p-3 hover:bg-muted"
+                      >
+                        <span
+                          className={cn(
+                            "grid size-9 shrink-0 place-items-center rounded-lg",
+                            boardTiles[board.id % boardTiles.length]
+                          )}
+                        >
+                          <Columns3 className="size-4" />
                         </span>
+                        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                          <span className="truncate font-medium">
+                            {board.name}
+                          </span>
+                          {board.location && (
+                            <span className="truncate text-xs text-muted-foreground">
+                              {[
+                                board.location.projectName ||
+                                  board.location.displayName,
+                                board.location.projectKey,
+                              ]
+                                .filter(
+                                  (value, i, parts) =>
+                                    value && parts.indexOf(value) === i
+                                )
+                                .join(" · ")}
+                            </span>
+                          )}
+                        </span>
+                        <Badge variant="outline" className="capitalize">
+                          {board.type}
+                        </Badge>
+                        <ArrowUpRight className="size-4 shrink-0 text-muted-foreground" />
+                      </Link>
+                      {projectKey && (
+                        <Button
+                          variant="ghost"
+                          size="icon-sm"
+                          aria-label={`Pin project ${projectKey}`}
+                          aria-pressed={pinned}
+                          disabled={!preferences.isSuccess || save.isPending}
+                          onClick={() =>
+                            save.mutate({
+                              pinnedProjects: pinned
+                                ? pins.filter((item) => item !== projectKey)
+                                : [...pins, projectKey],
+                            })
+                          }
+                        >
+                          {pinned ? <PinOff /> : <Pin />}
+                        </Button>
                       )}
-                    </span>
-                    <Badge variant="outline" className="capitalize">
-                      {board.type}
-                    </Badge>
-                    <ArrowUpRight className="size-4 shrink-0 text-muted-foreground" />
-                  </Link>
-                </div>
-              ))}
+                    </div>
+                  </div>
+                )
+              })}
             </div>
           )}
         </CardContent>
@@ -211,7 +263,7 @@ function Ticket({ issue }: { issue: Issue }) {
         <Link
           to={`/issues/${encodeURIComponent(issue.key)}`}
           onFocus={prefetch}
-          className="font-mono text-xs font-medium text-accent-ink hover:underline"
+          className="font-mono text-xs font-medium text-brand hover:underline"
         >
           {issue.key}
         </Link>
@@ -257,12 +309,26 @@ function BoardColumn({
     <section
       ref={setNodeRef}
       className={cn(
-        "flex min-h-72 w-64 shrink-0 flex-col gap-3 rounded-xl border bg-work-surface p-3",
-        isOver && "border-accent-ink bg-accent"
+        "flex min-h-72 w-64 shrink-0 flex-col gap-3 rounded-xl border bg-tray p-3",
+        isOver && "border-brand bg-accent"
       )}
     >
       <h2 className="flex items-center justify-between gap-2 text-sm font-semibold">
-        {column.name}
+        <span className="flex min-w-0 items-center gap-2">
+          <span
+            aria-hidden
+            className={cn(
+              "size-2 shrink-0 rounded-full",
+              toneDot[
+                statusTone(
+                  column.name,
+                  issues[0]?.fields.status?.statusCategory
+                )
+              ]
+            )}
+          />
+          <span className="truncate">{column.name}</span>
+        </span>
         <Badge variant="secondary">{issues.length}</Badge>
       </h2>
       {issues.map((issue) => (
@@ -282,7 +348,8 @@ function Workspace({ boardId }: { boardId: string }) {
   const [mine, setMine] = useState(false)
   const [text, setText] = useState("")
   const [debounced, setDebounced] = useState("")
-  const [mode, setMode] = useState("kanban")
+  const { preferences, save } = usePreferences()
+  const mode = preferences.data?.boardViews[boardId] ?? "list"
   const [tokens, setTokens] = useState<(string | undefined)[]>([undefined])
   const [choose, setChoose] = useState<{
     key: string
@@ -324,6 +391,7 @@ function Workspace({ boardId }: { boardId: string }) {
     placeholderData: keepPreviousData,
   })
   const data = query.data
+  usePageTitle(data ? `${data.configuration.name} · Boards` : "Boards")
   const columns = data?.configuration.columnConfig?.columns ?? []
   const unmapped =
     data?.issues.filter(
@@ -389,7 +457,11 @@ function Workspace({ boardId }: { boardId: string }) {
               spacing={0}
               value={mode}
               aria-label="Board view"
-              onValueChange={(value) => value && setMode(value)}
+              disabled={!preferences.isSuccess || save.isPending}
+              onValueChange={(value) => {
+                if (value === "list" || value === "kanban")
+                  save.mutate({ boardViews: { [boardId]: value } })
+              }}
             >
               <ToggleGroupItem value="kanban">
                 <Columns3 data-icon="inline-start" />

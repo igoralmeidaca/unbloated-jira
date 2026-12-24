@@ -61,3 +61,17 @@ func (s server) importFilters(c *gin.Context) {
 		result(c, 204, nil, s.store.ImportFilters(c.Request.Context(), user(c).ID, req, c.Query("replace") == "true"))
 	}
 }
+
+func (s server) preferences(c *gin.Context) {
+	data, err := s.store.Preferences(c.Request.Context(), user(c).ID)
+	result(c, 200, data, err)
+}
+
+func (s server) savePreferences(c *gin.Context) {
+	var update store.PreferenceUpdate
+	if !body(c, &update) {
+		return
+	}
+	data, err := s.store.SavePreferences(c.Request.Context(), user(c).ID, update)
+	result(c, 200, data, err)
+}

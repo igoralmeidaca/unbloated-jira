@@ -1,6 +1,7 @@
+import { useQuery } from "@tanstack/react-query"
 import { Pencil } from "lucide-react"
 import { useId, useState } from "react"
-import { Failure, Picker } from "@/components/common"
+import { Failure, Picker, SearchBox } from "@/components/common"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import {
@@ -12,12 +13,11 @@ import {
   FieldSet,
 } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
-import { ScrollArea } from "@/components/ui/scroll-area"
 import { Spinner } from "@/components/ui/spinner"
 import { Textarea } from "@/components/ui/textarea"
-import { useIssueUpdate } from "@/hooks/use-data"
+import { useIssueUpdate, viewerQuery } from "@/hooks/use-data"
 import type { EditField, Issue, JiraUser, Node } from "@/lib/types"
-import { labelOf } from "@/lib/utils"
+import { dateLabel, labelOf } from "@/lib/utils"
 import { ADF, toMarkdown } from "./adf"
 import { UserPicker } from "./user-picker"
 
@@ -54,6 +54,7 @@ export function PropertyEditor({
   const [editing, setEditing] = useState(false)
   const value = issue.fields[field]
   const doc = asNode(value)
+  const date = dateLabel(value, meta?.schema?.type)
   return (
     <div className="flex min-w-0 flex-col gap-1">
       <span className="text-xs font-medium text-muted-foreground">{name}</span>
@@ -71,15 +72,17 @@ export function PropertyEditor({
           onClick={() => setEditing(true)}
           aria-label={`Edit ${name}`}
         >
-          <span className="truncate">
-            {doc ? toMarkdown(doc) : labelOf(value) || "—"}
+          <span className="truncate" title={date?.title}>
+            {doc ? toMarkdown(doc) : (date?.text ?? labelOf(value)) || "—"}
           </span>
           <Pencil data-icon="inline-end" />
         </Button>
       ) : doc ? (
         <ADF document={doc} attachments={issue.fields.attachment} />
       ) : (
-        <span className="text-sm wrap-break-word">{labelOf(value) || "—"}</span>
+        <span className="text-sm wrap-break-word" title={date?.title}>
+          {(date?.text ?? labelOf(value)) || "—"}
+        </span>
       )}
     </div>
   )
@@ -164,6 +167,9 @@ function Editor({
   const [error, setError] = useState("")
   const [operation, setOperation] = useState(meta.operations?.[0] ?? "set")
   const update = useIssueUpdate(issue.key)
+  const viewer = useQuery({ ...viewerQuery, enabled: field === "assignee" })
+  const me = viewer.data?.jiraProfile
+  const [optionSearch, setOptionSearch] = useState("")
   const invalid = Boolean(error)
   const invalidControl = {
     "aria-invalid": invalid || undefined,
@@ -295,11 +301,25 @@ function Editor({
                   )
                 else setChoices(person ? [person] : [])
               }}
-              extras={
-                !array && !meta.required
+              extras={[
+                ...(field === "assignee" && me
+                  ? [
+                      {
+                        label: "Assign to me",
+                        onSelect: () =>
+                          update.mutate(
+                            {
+                              fields: { assignee: { accountId: me.accountId } },
+                            },
+                            { onSuccess: close }
+                          ),
+                      },
+                    ]
+                  : []),
+                ...(!array && !meta.required
                   ? [{ label: "Unassigned", onSelect: () => setChoices([]) }]
-                  : []
-              }
+                  : []),
+              ]}
             />
             {array &&
               choices.map((person) => (
@@ -321,10 +341,21 @@ function Editor({
         ) : select && array ? (
           <FieldSet>
             <FieldLegend variant="label">{meta.name}</FieldLegend>
-            <ScrollArea className="max-h-52 overflow-auto">
-              <FieldGroup className="gap-2">
-                {visibleOptions.map((option, index) => (
-                  <Field key={index} orientation="horizontal">
+            <SearchBox
+              label={`Search ${meta.name}`}
+              value={optionSearch}
+              onChange={setOptionSearch}
+              autoFocus
+            />
+            <FieldGroup className="max-h-60 gap-2 overflow-y-auto p-1">
+              {visibleOptions
+                .filter((option) =>
+                  labelOf(option)
+                    .toLowerCase()
+                    .includes(optionSearch.trim().toLowerCase())
+                )
+                .map((option) => (
+                  <Field key={optionID(option)} orientation="horizontal">
                     <FieldLabel className="flex items-center gap-2">
                       <Checkbox
                         checked={choices.some(
@@ -344,8 +375,7 @@ function Editor({
                     </FieldLabel>
                   </Field>
                 ))}
-              </FieldGroup>
-            </ScrollArea>
+            </FieldGroup>
           </FieldSet>
         ) : select ? (
           <Picker

@@ -42,3 +42,37 @@ func TestReplyQuotesParentAuthorAndText(t *testing.T) {
 		t.Fatal("reply text was lost")
 	}
 }
+
+func TestCommentADFSelectedMentions(t *testing.T) {
+	text := "👋 **Hi @Ada Lovelace**, ask @Sam and leave @Sam as typed."
+	first := len([]rune("👋 **Hi "))
+	second := len([]rune("👋 **Hi @Ada Lovelace**, ask "))
+	doc, err := CommentADF(text, []Mention{
+		{Start: second, AccountID: "sam:123", DisplayName: "Sam"},
+		{Start: first, AccountID: "ada", DisplayName: "Ada Lovelace"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	nodes := doc.Content[0].Content
+	var mentions []Node
+	for _, node := range nodes {
+		if node.Type == "mention" {
+			mentions = append(mentions, node)
+		}
+	}
+	if len(mentions) != 2 || mentions[0].Attrs["id"] != "ada" || mentions[1].Attrs["id"] != "sam:123" ||
+		mentions[0].Attrs["text"] != "@Ada Lovelace" || mentions[0].Attrs["accessLevel"] != "" {
+		t.Fatalf("unexpected mentions: %+v", mentions)
+	}
+	if !strings.HasSuffix(doc.PlainText(), "leave @Sam as typed. ") {
+		t.Fatalf("plain mention changed: %q", doc.PlainText())
+	}
+	reply := QuoteReply(doc, "Reporter", "Previous comment")
+	if reply.Content[0].Type != "blockquote" || !strings.Contains(reply.PlainText(), "@Ada Lovelace") {
+		t.Fatalf("reply lost mention: %+v", reply)
+	}
+	if _, err := CommentADF(text, []Mention{{Start: 0, AccountID: "ada", DisplayName: "Ada Lovelace"}}); err == nil {
+		t.Fatal("invalid mention offset accepted")
+	}
+}

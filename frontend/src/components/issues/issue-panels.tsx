@@ -33,14 +33,6 @@ import {
   CardTitle,
 } from "@/components/ui/card"
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog"
-import {
   Field,
   FieldDescription,
   FieldGroup,
@@ -48,7 +40,6 @@ import {
 } from "@/components/ui/field"
 import { Separator } from "@/components/ui/separator"
 import { Spinner } from "@/components/ui/spinner"
-import { Textarea } from "@/components/ui/textarea"
 import { api, attachmentPath, issuePath } from "@/lib/api"
 import { detailQuery } from "@/hooks/use-data"
 import type {
@@ -60,11 +51,16 @@ import type {
   JiraUser,
 } from "@/lib/types"
 import { initials, relativeTime } from "@/lib/utils"
-import { ADF, plainText, toMarkdown } from "./adf"
+import { ADF, plainText } from "./adf"
 import { StatusBadge } from "./issue-list"
 
-const previewable = (type: string) =>
-  /^image\/(png|jpeg|gif|webp|avif|bmp)$/.test(type)
+import {
+  editCommentDraft,
+  emptyDraft,
+  MentionTextarea,
+} from "./comment-mentions"
+import { Lightbox, previewable } from "./lightbox"
+
 export function Attachments({ attachments }: { attachments: Attachment[] }) {
   const [active, setActive] = useState<Attachment>()
   if (!attachments.length) return null
@@ -124,37 +120,7 @@ export function Attachments({ attachments }: { attachments: Attachment[] }) {
             </Button>
           </div>
         ))}
-        <Dialog
-          open={Boolean(active)}
-          onOpenChange={(open) => !open && setActive(undefined)}
-        >
-          <DialogContent className="sm:max-w-4xl">
-            <DialogHeader>
-              <DialogTitle>{active?.filename}</DialogTitle>
-              <DialogDescription>Image preview</DialogDescription>
-            </DialogHeader>
-            {active && (
-              <>
-                <img
-                  className="mx-auto max-h-[68svh] max-w-full rounded-lg object-contain"
-                  src={attachmentPath(active.id)}
-                  alt={active.filename}
-                />
-                <DialogFooter>
-                  <Button asChild variant="outline">
-                    <a
-                      href={attachmentPath(active.id, "?download=true")}
-                      download={active.filename}
-                    >
-                      <Download data-icon="inline-start" />
-                      Download
-                    </a>
-                  </Button>
-                </DialogFooter>
-              </>
-            )}
-          </DialogContent>
-        </Dialog>
+        <Lightbox attachment={active} close={() => setActive(undefined)} />
       </CardContent>
     </Card>
   )
@@ -222,7 +188,7 @@ export function LinkedItems({
                       void client.prefetchQuery(detailQuery(row.key))
                     }
                   >
-                    <Badge variant="outline" className="shrink-0 font-mono">
+                    <Badge variant="issueKey" className="shrink-0 font-mono">
                       {row.key}
                     </Badge>
                     <span className="flex-1 truncate">
@@ -286,7 +252,8 @@ export function CommentsPanel({
   mediaIds?: Record<string, string>
 }) {
   const [page, setPage] = useState(0)
-  const [text, setText] = useState("")
+  const [draft, setDraft] = useState(emptyDraft)
+  const text = draft.text
   const [reply, setReply] = useState<Comment>()
   const [edit, setEdit] = useState<Comment>()
   const [remove, setRemove] = useState<Comment>()
@@ -304,7 +271,7 @@ export function CommentsPanel({
   })
   const commentMediaIds = { ...mediaIds, ...query.data?.mediaIds }
   function reset() {
-    setText("")
+    setDraft(emptyDraft)
     setReply(undefined)
     setEdit(undefined)
   }
@@ -318,7 +285,14 @@ export function CommentsPanel({
         : api<Comment>(
             command.id ? `${path}/${command.id}` : path,
             command.id ? "PUT" : "POST",
-            { markdown: text, ...(reply && { replyTo: reply.id }) }
+            {
+              markdown: text,
+              mentions: draft.mentions.map((mention) => ({
+                ...mention,
+                start: Array.from(text.slice(0, mention.start)).length,
+              })),
+              ...(reply && { replyTo: reply.id }),
+            }
           ),
     onSuccess: (_, command) => {
       if (!command.remove) reset()
@@ -338,6 +312,48 @@ export function CommentsPanel({
   const size = query.data?.maxResults || 50
   return (
     <div className="flex flex-col gap-5">
+      <form
+        onSubmit={(event) => {
+          event.preventDefault()
+          if (text.trim()) mutation.mutate({ id: edit?.id })
+        }}
+      >
+        <FieldGroup className="gap-3">
+          <Field>
+            <FieldLabel htmlFor="comment-text">
+              {edit
+                ? "Edit comment"
+                : reply
+                  ? `Reply to ${reply.author.displayName}`
+                  : "Add a comment"}
+            </FieldLabel>
+            {reply && (
+              <blockquote className="border-l-2 border-border px-3 text-sm text-muted-foreground">
+                {plainText(reply.body).slice(0, 240)}
+              </blockquote>
+            )}
+            <MentionTextarea
+              key={edit?.id ?? reply?.id ?? "new"}
+              draft={draft}
+              onChange={setDraft}
+            />
+            <FieldDescription>
+              Use Markdown for formatting and type @ to mention a Jira user.
+            </FieldDescription>
+          </Field>
+          <Field orientation="horizontal">
+            <Button type="submit" disabled={!text.trim() || mutation.isPending}>
+              {mutation.isPending && <Spinner data-icon="inline-start" />}
+              {edit ? "Save comment" : reply ? "Post reply" : "Post comment"}
+            </Button>
+            {(edit || reply) && (
+              <Button type="button" variant="outline" onClick={reset}>
+                Cancel
+              </Button>
+            )}
+          </Field>
+        </FieldGroup>
+      </form>
       {query.isPending && <LoadingRows count={3} />}
       {query.isError && <Failure error={query.error} />}
       {query.data?.comments.length === 0 && <Nothing title="No comments yet" />}
@@ -354,8 +370,10 @@ export function CommentsPanel({
               onClick={() => {
                 setEdit(undefined)
                 setReply(comment)
-                setText("")
-                document.getElementById("comment-text")?.focus()
+                setDraft(emptyDraft)
+                requestAnimationFrame(() =>
+                  document.getElementById("comment-text")?.focus()
+                )
               }}
             >
               <MessageSquareReply data-icon="inline-start" />
@@ -370,8 +388,10 @@ export function CommentsPanel({
                   onClick={() => {
                     setReply(undefined)
                     setEdit(comment)
-                    setText(toMarkdown(comment.body))
-                    document.getElementById("comment-text")?.focus()
+                    setDraft(editCommentDraft(comment.body))
+                    requestAnimationFrame(() =>
+                      document.getElementById("comment-text")?.focus()
+                    )
                   }}
                 >
                   <Pencil />
@@ -414,51 +434,6 @@ export function CommentsPanel({
           </Button>
         </div>
       )}
-      <form
-        onSubmit={(event) => {
-          event.preventDefault()
-          if (text.trim()) mutation.mutate({ id: edit?.id })
-        }}
-      >
-        <FieldGroup className="gap-3">
-          <Field>
-            <FieldLabel htmlFor="comment-text">
-              {edit
-                ? "Edit comment"
-                : reply
-                  ? `Reply to ${reply.author.displayName}`
-                  : "Add a comment"}
-            </FieldLabel>
-            {reply && (
-              <blockquote className="border-l-2 border-border px-3 text-sm text-muted-foreground">
-                {plainText(reply.body).slice(0, 240)}
-              </blockquote>
-            )}
-            <Textarea
-              id="comment-text"
-              rows={4}
-              value={text}
-              onChange={(e) => setText(e.target.value)}
-              placeholder="Write a comment…"
-              required
-            />
-            <FieldDescription>
-              Markdown formatting is supported.
-            </FieldDescription>
-          </Field>
-          <Field orientation="horizontal">
-            <Button type="submit" disabled={!text.trim() || mutation.isPending}>
-              {mutation.isPending && <Spinner data-icon="inline-start" />}
-              {edit ? "Save comment" : reply ? "Post reply" : "Post comment"}
-            </Button>
-            {(edit || reply) && (
-              <Button type="button" variant="outline" onClick={reset}>
-                Cancel
-              </Button>
-            )}
-          </Field>
-        </FieldGroup>
-      </form>
       <AlertDialog
         open={Boolean(remove)}
         onOpenChange={(open) => !open && setRemove(undefined)}

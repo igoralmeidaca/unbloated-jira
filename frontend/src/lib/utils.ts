@@ -53,3 +53,39 @@ export function labelOf(value: unknown): string {
   }
   return JSON.stringify(value)
 }
+
+export function dateLabel(value: unknown, type?: string) {
+  if (typeof value !== "string") return
+  const dateOnly = /^\d{4}-\d{2}-\d{2}$/.test(value)
+  if (
+    !dateOnly &&
+    type !== "date" &&
+    type !== "datetime" &&
+    !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(value)
+  )
+    return
+  const date = new Date(value)
+  if (!Number.isFinite(date.getTime())) return
+  if (dateOnly) {
+    return {
+      text: new Intl.DateTimeFormat(undefined, {
+        dateStyle: "medium",
+        timeZone: "UTC",
+      }).format(date),
+      title: new Intl.DateTimeFormat(undefined, {
+        dateStyle: "full",
+        timeZone: "UTC",
+      }).format(date),
+    }
+  }
+  return {
+    text: new Intl.DateTimeFormat(undefined, {
+      dateStyle: "medium",
+      timeStyle: "short",
+    }).format(date),
+    title: new Intl.DateTimeFormat(undefined, {
+      dateStyle: "full",
+      timeStyle: "long",
+    }).format(date),
+  }
+}

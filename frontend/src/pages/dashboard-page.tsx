@@ -1,3 +1,5 @@
+import { cn } from "@/lib/utils"
+import { usePageTitle } from "@/hooks/use-page-title"
 import { useQuery } from "@tanstack/react-query"
 import { ArrowUp, Circle, CircleDot, Inbox } from "lucide-react"
 import { useState } from "react"
@@ -23,19 +25,28 @@ const metrics = [
     label: "Assigned open",
     description: "Across all projects",
     Icon: Inbox,
+    tone: "bg-lavender text-violet",
   },
   {
     key: "indeterminate",
     label: "In progress",
     description: "Work underway",
     Icon: CircleDot,
+    tone: "bg-peach text-orange",
   },
-  { key: "new", label: "To do", description: "Waiting to start", Icon: Circle },
+  {
+    key: "new",
+    label: "To do",
+    description: "Waiting to start",
+    Icon: Circle,
+    tone: "bg-sky text-blue",
+  },
   {
     key: "high",
     label: "High priority",
     description: "High and highest open issues",
     Icon: ArrowUp,
+    tone: "bg-rose text-red",
   },
 ]
 const categories = [
@@ -46,6 +57,7 @@ const categories = [
 ]
 
 export function DashboardPage() {
+  usePageTitle("Dashboard")
   const [status, setStatus] = useState("all")
   const [text, setText] = useState("")
   const query = useQuery({
@@ -69,12 +81,17 @@ export function DashboardPage() {
       />
       {query.isError && <Failure error={query.error} />}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        {metrics.map(({ key, label, description, Icon }) => (
+        {metrics.map(({ key, label, description, Icon, tone }) => (
           <Card key={key} size="sm">
             <CardHeader>
               <div className="flex items-center justify-between gap-2">
                 <CardTitle>{label}</CardTitle>
-                <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-accent text-accent-ink">
+                <span
+                  className={cn(
+                    "grid size-8 shrink-0 place-items-center rounded-lg",
+                    tone
+                  )}
+                >
                   <Icon className="size-4" />
                 </span>
               </div>

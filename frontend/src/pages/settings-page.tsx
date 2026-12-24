@@ -1,3 +1,4 @@
+import { usePageTitle } from "@/hooks/use-page-title"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import {
   CheckCircle2,
@@ -63,6 +64,7 @@ const tabs = [
 ] as const
 
 export function SettingsPage() {
+  usePageTitle("Settings")
   const [params, setParams] = useSearchParams()
   const selected = params.get("tab")
   const tab = tabs.find(([key]) => key === selected)?.[0] ?? "jira"
@@ -316,7 +318,7 @@ function ConnectionForm({
                 />
                 <FieldDescription>
                   <a
-                    className="inline-flex items-center gap-1 text-accent-ink underline underline-offset-2"
+                    className="inline-flex items-center gap-1 text-brand underline underline-offset-2"
                     href="https://id.atlassian.com/manage-profile/security/api-tokens"
                     target="_blank"
                     rel="noreferrer"

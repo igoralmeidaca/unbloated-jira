@@ -40,6 +40,7 @@ export interface IssueFields {
   project?: Named & { key: string }
   priority?: Named
   assignee?: JiraUser | null
+  reporter?: JiraUser | null
   updated?: string
   description?: Node | null
   attachment?: Attachment[]

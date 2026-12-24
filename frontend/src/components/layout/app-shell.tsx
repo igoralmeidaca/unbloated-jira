@@ -236,10 +236,13 @@ function TopHeader({ viewer }: { viewer: Viewer }) {
             size="sm"
             onClick={() => setOpen(true)}
             aria-label="Quick search"
+            className="w-28 justify-start min-[420px]:w-40 sm:w-56 md:w-72 lg:w-80"
           >
             <Search data-icon="inline-start" />
-            <span className="hidden sm:inline">Quick search</span>
-            <kbd className="ml-1 hidden font-mono text-[10px] text-muted-foreground sm:inline">
+            <span className="min-w-0 flex-1 truncate text-left text-muted-foreground">
+              Quick search
+            </span>
+            <kbd className="hidden shrink-0 font-mono text-[10px] text-muted-foreground sm:inline">
               ⌘ K
             </kbd>
           </Button>

@@ -28,7 +28,7 @@ import { cn } from "@/lib/utils"
 export function Brand({ slogan = true }: { slogan?: boolean }) {
   return (
     <div className="flex items-center gap-2.5">
-      <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-primary text-primary-foreground">
+      <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-brand text-brand-foreground">
         <Layers3 aria-hidden className="size-5" />
       </span>
       <div className="min-w-0">
@@ -128,18 +128,28 @@ export function SearchBox({
   label,
   placeholder = label,
   className,
+  autoFocus,
 }: {
   value: string
   onChange: (value: string) => void
   label: string
   placeholder?: string
   className?: string
+  autoFocus?: boolean
 }) {
   return (
     <Field className={className}>
       <InputGroup>
         <InputGroupInput
           aria-label={label}
+          autoFocus={autoFocus}
+          onKeyDown={
+            autoFocus
+              ? (event) => {
+                  if (event.key === "Enter") event.preventDefault()
+                }
+              : undefined
+          }
           value={value}
           onChange={(e) => onChange(e.target.value)}
           placeholder={placeholder}

@@ -4,7 +4,6 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"mime"
@@ -151,23 +150,7 @@ func (s server) quickSearch(c *gin.Context) {
 		problem(c, 400, "Search is too long")
 		return
 	}
-	client, ctx := cloud(c), c.Request.Context()
-	if key := strings.ToUpper(query); jira.IssueKey.MatchString(key) {
-		page := jira.IssuePage{Issues: []jira.Issue{}, IsLast: true}
-		var issue jira.Issue
-		params := url.Values{"fields": {strings.Join(jira.ListFields, ",")}}
-		err := client.Do(ctx, http.MethodGet, jira.IssuePath(key)+"?"+params.Encode(), nil, &issue)
-		var upstream *jira.APIError
-		if errors.As(err, &upstream) && upstream.Status == http.StatusNotFound {
-			err = nil
-		}
-		if issue.Key != "" {
-			page.Issues = append(page.Issues, issue)
-		}
-		result(c, 200, page, err)
-		return
-	}
-	data, err := client.Search(ctx, jira.SearchInput{JQL: "text ~ " + jira.JQLString(query) + " ORDER BY updated DESC", MaxResults: 10})
+	data, err := cloud(c).QuickSearch(c.Request.Context(), query)
 	result(c, 200, data, err)
 }
 func keyParam(c *gin.Context) string {
@@ -281,16 +264,21 @@ func (s server) writeComment(c *gin.Context) {
 	var req struct {
 		Markdown, ReplyTo string
 		Body              *jira.Node
+		Mentions          []jira.Mention
 	}
 	if !body(c, &req) {
 		return
 	}
-	if (strings.TrimSpace(req.Markdown) == "" && req.Body == nil) || (req.Body != nil && (req.Body.Type != "doc" || req.Body.Version != 1 || req.Markdown != "")) {
+	if (strings.TrimSpace(req.Markdown) == "" && req.Body == nil) || (req.Body != nil && (req.Body.Type != "doc" || req.Body.Version != 1 || (req.Markdown != "" || len(req.Mentions) > 0))) {
 		problem(c, 400, "Enter a comment")
 		return
 	}
 	client, ctx := cloud(c), c.Request.Context()
-	doc := jira.MarkdownToADF(req.Markdown)
+	doc, err := jira.CommentADF(req.Markdown, req.Mentions)
+	if err != nil {
+		problem(c, 400, err.Error())
+		return
+	}
 	if req.Body != nil {
 		doc = *req.Body
 	}
@@ -320,7 +308,7 @@ func (s server) writeComment(c *gin.Context) {
 			failure(c, err)
 			return
 		}
-		doc = jira.ReplyADF(req.Markdown, parent.Author.DisplayName, parent.Body.PlainText())
+		doc = jira.QuoteReply(doc, parent.Author.DisplayName, parent.Body.PlainText())
 	}
 	data, err := client.Comment(ctx, key, id, c.Request.Method, &doc)
 	status := 200

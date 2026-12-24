@@ -57,6 +57,8 @@ const (
 )
 
 type Store interface {
+	Preferences(context.Context, string) (Preferences, error)
+	SavePreferences(context.Context, string, PreferenceUpdate) (Preferences, error)
 	CreateUser(context.Context, User) error
 	User(context.Context, string) (User, error)
 	UserByEmail(context.Context, string) (User, error)

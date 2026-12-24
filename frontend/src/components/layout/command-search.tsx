@@ -76,17 +76,21 @@ export function CommandSearch({
     const timer = window.setTimeout(() => setDebounced(input.trim()), 200)
     return () => window.clearTimeout(timer)
   }, [input])
-  const ready = debounced === input.trim()
+  const text = input.trim()
+  const numeric = /^\d+$/.test(text)
+  const term = numeric ? text : debounced
+  const canSearch = numeric || text.length >= 2
+  const ready = term === text
   const search = useQuery({
-    queryKey: ["jira", "quick", debounced],
+    queryKey: ["jira", "quick", term],
     queryFn: ({ signal }) =>
       api<IssuePage>(
-        `/jira/quick-search?q=${encodeURIComponent(debounced)}`,
+        `/jira/quick-search?q=${encodeURIComponent(term)}`,
         "GET",
         undefined,
         signal
       ),
-    enabled: open && debounced.length >= 2,
+    enabled: open && canSearch && (numeric || term.length >= 2),
     placeholderData: keepPreviousData,
   })
   const results =
@@ -112,13 +116,13 @@ export function CommandSearch({
       <DialogContent className="overflow-hidden p-0" showCloseButton={false}>
         <DialogTitle className="sr-only">Quick search</DialogTitle>
         <DialogDescription className="sr-only">
-          Find an issue by key or search text.
+          Find an issue by ticket number, key, or search text.
         </DialogDescription>
         <Command shouldFilter={false}>
           <CommandInput
             value={input}
             onValueChange={setInput}
-            placeholder="Search issues or enter a key…"
+            placeholder="Search by ticket number (e.g. 118, ATL-118)…"
           />
           <CommandList>
             {exact && (
@@ -126,7 +130,8 @@ export function CommandSearch({
                 <CommandItem value={exact} onSelect={() => jump(exact)}>
                   <ArrowUpRight />
                   <span>
-                    Jump to <strong className="font-mono">{exact}</strong>
+                    Jump to{" "}
+                    <strong className="font-mono text-brand">{exact}</strong>
                   </span>
                 </CommandItem>
               </CommandGroup>
@@ -140,7 +145,7 @@ export function CommandSearch({
                     onSelect={() => jump(issue.key)}
                   >
                     <History />
-                    <Badge variant="outline" className="font-mono">
+                    <Badge variant="issueKey" className="font-mono">
                       {issue.key}
                     </Badge>
                     <span className="truncate">{issue.summary}</span>
@@ -160,7 +165,7 @@ export function CommandSearch({
                     }
                   >
                     <Search />
-                    <Badge variant="outline" className="font-mono">
+                    <Badge variant="issueKey" className="font-mono">
                       {issue.key}
                     </Badge>
                     <span className="truncate">{issue.summary}</span>
@@ -168,14 +173,14 @@ export function CommandSearch({
                 ))}
               </CommandGroup>
             )}
-            {input.trim().length >= 2 && (!ready || search.isPending) ? (
+            {canSearch && (!ready || search.isPending) ? (
               <LoadingRows count={3} />
             ) : (
               <CommandEmpty>
                 {search.isError && ready
                   ? search.error.message
-                  : input.trim().length < 2
-                    ? "Enter an issue key or at least two characters."
+                  : !canSearch
+                    ? "Enter a ticket number, issue key, or search text."
                     : "No matching issues."}
               </CommandEmpty>
             )}

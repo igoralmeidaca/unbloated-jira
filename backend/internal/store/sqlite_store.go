@@ -38,6 +38,14 @@ CREATE TABLE saved_filters (
 PRAGMA user_version=1;
 `
 
+const preferencesMigration = `
+CREATE TABLE user_preferences (
+ user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+ preferences TEXT NOT NULL
+);
+PRAGMA user_version=2;
+`
+
 func Open(path string) (*SQLite, error) {
 	absolute, err := filepath.Abs(path)
 	if err != nil {
@@ -58,9 +66,14 @@ func Open(path string) (*SQLite, error) {
 		}
 		switch version {
 		case 0:
-			_, err := tx.Exec(migration)
-			return err
+			if _, err := tx.Exec(migration); err != nil {
+				return err
+			}
+			fallthrough
 		case 1:
+			_, err := tx.Exec(preferencesMigration)
+			return err
+		case 2:
 			return nil
 		default:
 			return errors.New("unsupported database schema version")

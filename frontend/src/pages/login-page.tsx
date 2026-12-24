@@ -1,3 +1,4 @@
+import { usePageTitle } from "@/hooks/use-page-title"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { ArrowRight } from "lucide-react"
 import { useState } from "react"
@@ -23,6 +24,7 @@ import { api } from "@/lib/api"
 import type { Viewer } from "@/lib/types"
 
 export function LoginPage() {
+  usePageTitle("Sign in")
   const [register, setRegister] = useState(false)
   const viewer = useQuery(viewerQuery)
   const client = useQueryClient()
@@ -47,7 +49,7 @@ export function LoginPage() {
           <h1 className="text-5xl leading-[1.04] font-semibold tracking-tight xl:text-6xl">
             All the issues.
             <br />
-            <span className="text-accent-ink">None of the bloat.</span>
+            <span className="text-brand">None of the bloat.</span>
           </h1>
           <p className="max-w-sm text-base text-muted-foreground">
             A focused workspace for the Jira issues, boards, and filters you use

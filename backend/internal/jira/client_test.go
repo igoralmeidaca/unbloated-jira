@@ -300,3 +300,48 @@ func TestBoardIssuesCanResumeFromAnEnhancedPage(t *testing.T) {
 		t.Fatalf("resumed fallback page: %+v, %v", last, err)
 	}
 }
+
+func TestQuickSearchRanksPickerAndFallsBack(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.Method + " " + r.URL.Path {
+		case "GET " + IssuePath("ATL-7"):
+			fmt.Fprint(w, `{"id":"7","key":"ATL-7","fields":{"summary":"Exact issue"}}`)
+		case "GET " + REST + "/issue/picker":
+			if r.URL.Query().Get("showSubTasks") != "true" {
+				t.Errorf("picker excludes subtasks: %v", r.URL)
+			}
+			switch r.URL.Query().Get("query") {
+			case "7", "ATL-7":
+				fmt.Fprint(w, `{"sections":[{"issues":[{"key":"QA-42","summaryText":"Contains text"},{"key":"ATL-71","summaryText":"Key prefix"},{"key":"ATL-7","summaryText":"Picker version"}]},{"issues":[{"key":"ATL-7","summaryText":"Duplicate"}]}]}`)
+			case "text query":
+				fmt.Fprint(w, `{"sections":[{"issues":[]}]}`)
+			default:
+				t.Errorf("unexpected picker query: %v", r.URL)
+			}
+		case "POST " + REST + "/search/jql":
+			var in SearchInput
+			if err := json.NewDecoder(r.Body).Decode(&in); err != nil || !strings.Contains(in.JQL, `text ~ "text query"`) {
+				t.Errorf("unexpected fallback: %+v %v", in, err)
+			}
+			fmt.Fprint(w, `{"issues":[{"key":"QA-1"}],"isLast":true}`)
+		default:
+			t.Errorf("unexpected search request: %s %s", r.Method, r.URL)
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+	client := New(Credentials{SiteURL: srv.URL})
+	for _, query := range []string{"7", "ATL-7"} {
+		page, err := client.QuickSearch(t.Context(), query)
+		if err != nil || len(page.Issues) != 3 || page.Issues[0].Key != "ATL-7" || page.Issues[1].Key != "ATL-71" {
+			t.Fatalf("ranking for %q: %+v %v", query, page, err)
+		}
+		if query == "ATL-7" && string(page.Issues[0].Fields["summary"]) != `"Exact issue"` {
+			t.Fatalf("exact result was replaced by the picker: %+v", page.Issues[0])
+		}
+	}
+	page, err := client.QuickSearch(t.Context(), "text query")
+	if err != nil || len(page.Issues) != 1 || page.Issues[0].Key != "QA-1" {
+		t.Fatalf("JQL fallback: %+v %v", page, err)
+	}
+}

@@ -1,3 +1,5 @@
+import { cn } from "@/lib/utils"
+import { usePageTitle } from "@/hooks/use-page-title"
 import { useQuery } from "@tanstack/react-query"
 import {
   BookmarkPlus,
@@ -40,6 +42,7 @@ export function IssuesPage() {
   const id = params.get("filter") ?? ""
   const filters = useQuery({ ...filtersQuery, enabled: Boolean(id) })
   const filter = filters.data?.filters.find((entry) => entry.id === id)
+  usePageTitle(filter ? `${filter.name} · Issues` : "Issues")
   if (id && filters.isPending)
     return (
       <>
@@ -111,174 +114,171 @@ function IssueSearch({
         />
       )}
       <div
-        className={
-          showFilters
-            ? "grid min-w-0 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_17rem]"
-            : "flex min-w-0 flex-col gap-5"
-        }
+        className={cn(
+          "grid min-w-0 items-start gap-5",
+          showFilters && "lg:grid-cols-[minmax(0,1fr)_17rem]"
+        )}
       >
-        <div className="flex min-w-0 flex-col gap-5">
-          <Card>
-            <CardHeader>
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div>
-                  <CardTitle>Search criteria</CardTitle>
-                  <CardDescription>
-                    Without criteria, results include issues updated in the past
-                    90 days.
-                  </CardDescription>
-                </div>
-                <ToggleGroup
-                  type="single"
-                  variant="outline"
-                  spacing={0}
-                  aria-label="Search mode"
-                  value={mode}
-                  onValueChange={(value) => {
-                    if (value === "jql") {
-                      setJql(compileJQL(criteria))
-                      setMode(value)
-                    }
-                    if (value === "basic") setMode(value)
-                  }}
-                >
-                  <ToggleGroupItem value="basic">Basic</ToggleGroupItem>
-                  <ToggleGroupItem value="jql">JQL</ToggleGroupItem>
-                </ToggleGroup>
+        <Card>
+          <CardHeader>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <CardTitle>Search criteria</CardTitle>
+                <CardDescription>
+                  Without criteria, results include issues updated in the past
+                  90 days.
+                </CardDescription>
               </div>
-            </CardHeader>
-            <CardContent>
-              <form
-                id="issue-search-form"
-                onSubmit={(event) => {
-                  event.preventDefault()
-                  run()
+              <ToggleGroup
+                type="single"
+                variant="outline"
+                spacing={0}
+                aria-label="Search mode"
+                value={mode}
+                onValueChange={(value) => {
+                  if (value === "jql") {
+                    setJql(compileJQL(criteria))
+                    setMode(value)
+                  }
+                  if (value === "basic") setMode(value)
                 }}
               >
-                {mode === "basic" ? (
-                  <BasicSearch criteria={criteria} onChange={setCriteria} />
-                ) : (
-                  <FieldGroup>
-                    <Field>
-                      <FieldLabel htmlFor="issue-jql">
-                        Jira Query Language
-                      </FieldLabel>
-                      <InputGroup>
-                        <InputGroupTextarea
-                          id="issue-jql"
-                          rows={3}
-                          className="font-mono"
-                          value={jql}
-                          onChange={(e) => setJql(e.target.value)}
-                          onKeyDown={(e) => {
-                            if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
-                              e.preventDefault()
-                              run()
-                            }
-                          }}
-                        />
-                        <InputGroupAddon align="block-end">
-                          <InputGroupButton
-                            type="submit"
-                            disabled={!active || query.isFetching}
-                          >
-                            <Search data-icon="inline-start" />
-                            Run JQL
-                          </InputGroupButton>
-                        </InputGroupAddon>
-                      </InputGroup>
-                    </Field>
-                  </FieldGroup>
-                )}
-              </form>
-            </CardContent>
-            <CardFooter className="flex flex-wrap gap-2">
-              <Button
-                form="issue-search-form"
-                type="submit"
-                disabled={!active || query.isFetching}
-              >
-                {query.isFetching ? (
-                  <Spinner data-icon="inline-start" />
-                ) : (
-                  <Search data-icon="inline-start" />
-                )}
-                Search
-              </Button>
-              <Button
-                variant="outline"
-                onClick={() => setSaving(true)}
-                disabled={!active}
-              >
-                <BookmarkPlus data-icon="inline-start" />
-                Save filter
-              </Button>
-            </CardFooter>
-          </Card>
-          <Card>
-            <CardHeader>
-              <div className="flex items-center gap-2">
-                <CardTitle>Results</CardTitle>
-                {page && (
-                  <Badge variant="secondary">
-                    {page.issues.length} on this page
-                  </Badge>
-                )}
-              </div>
-            </CardHeader>
-            <CardContent>
-              {query.isError && <Failure error={query.error} />}
-              {!query.isError && (
-                <div
-                  className="overflow-hidden rounded-lg border"
-                  aria-busy={query.isFetching}
-                >
-                  <IssueTable
-                    issues={page?.issues}
-                    loading={query.isPending || query.isPlaceholderData}
-                  />
-                </div>
+                <ToggleGroupItem value="basic">Basic</ToggleGroupItem>
+                <ToggleGroupItem value="jql">JQL</ToggleGroupItem>
+              </ToggleGroup>
+            </div>
+          </CardHeader>
+          <CardContent>
+            <form
+              id="issue-search-form"
+              onSubmit={(event) => {
+                event.preventDefault()
+                run()
+              }}
+            >
+              {mode === "basic" ? (
+                <BasicSearch criteria={criteria} onChange={setCriteria} />
+              ) : (
+                <FieldGroup>
+                  <Field>
+                    <FieldLabel htmlFor="issue-jql">
+                      Jira Query Language
+                    </FieldLabel>
+                    <InputGroup>
+                      <InputGroupTextarea
+                        id="issue-jql"
+                        rows={3}
+                        className="font-mono"
+                        value={jql}
+                        onChange={(e) => setJql(e.target.value)}
+                        onKeyDown={(e) => {
+                          if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+                            e.preventDefault()
+                            run()
+                          }
+                        }}
+                      />
+                      <InputGroupAddon align="block-end">
+                        <InputGroupButton
+                          type="submit"
+                          disabled={!active || query.isFetching}
+                        >
+                          <Search data-icon="inline-start" />
+                          Run JQL
+                        </InputGroupButton>
+                      </InputGroupAddon>
+                    </InputGroup>
+                  </Field>
+                </FieldGroup>
               )}
-            </CardContent>
-            {(tokens.length > 1 || page?.nextPageToken) && (
-              <CardFooter className="justify-between gap-3">
-                <Button
-                  variant="outline"
-                  disabled={tokens.length === 1 || query.isFetching}
-                  onClick={() => setTokens((old) => old.slice(0, -1))}
-                >
-                  <ChevronLeft data-icon="inline-start" />
-                  Previous
-                </Button>
-                <span className="text-sm text-muted-foreground">
-                  Page {tokens.length}
-                </span>
-                <Button
-                  variant="outline"
-                  disabled={!page?.nextPageToken || query.isFetching}
-                  onClick={() =>
-                    setTokens((old) => [...old, page?.nextPageToken])
-                  }
-                >
-                  Next
-                  <ChevronRight data-icon="inline-end" />
-                </Button>
-              </CardFooter>
-            )}
-          </Card>
-        </div>
+            </form>
+          </CardContent>
+          <CardFooter className="flex flex-wrap gap-2">
+            <Button
+              form="issue-search-form"
+              type="submit"
+              disabled={!active || query.isFetching}
+            >
+              {query.isFetching ? (
+                <Spinner data-icon="inline-start" />
+              ) : (
+                <Search data-icon="inline-start" />
+              )}
+              Search
+            </Button>
+            <Button
+              variant="outline"
+              onClick={() => setSaving(true)}
+              disabled={!active}
+            >
+              <BookmarkPlus data-icon="inline-start" />
+              Save filter
+            </Button>
+          </CardFooter>
+        </Card>
         {showFilters && (
-          <Card>
-            <CardHeader>
-              <CardTitle>Saved filters</CardTitle>
-              <CardDescription>Reuse your Jira searches.</CardDescription>
-            </CardHeader>
-            <CardContent>
-              <FilterList selected={id} />
-            </CardContent>
-          </Card>
+          <div className="relative min-w-0 self-stretch">
+            <Card className="max-h-72 lg:absolute lg:inset-0 lg:max-h-none">
+              <CardHeader className="shrink-0">
+                <CardTitle>Saved filters</CardTitle>
+                <CardDescription>Reuse your Jira searches.</CardDescription>
+              </CardHeader>
+              <CardContent className="min-h-0 overflow-y-auto">
+                <FilterList selected={id} />
+              </CardContent>
+            </Card>
+          </div>
         )}
       </div>
+      <Card>
+        <CardHeader>
+          <div className="flex items-center gap-2">
+            <CardTitle>Results</CardTitle>
+            {page && (
+              <Badge variant="secondary">
+                {page.issues.length} on this page
+              </Badge>
+            )}
+          </div>
+        </CardHeader>
+        <CardContent>
+          {query.isError && <Failure error={query.error} />}
+          {!query.isError && (
+            <div
+              className="overflow-hidden rounded-lg border"
+              aria-busy={query.isFetching}
+            >
+              <IssueTable
+                issues={page?.issues}
+                loading={query.isPending || query.isPlaceholderData}
+              />
+            </div>
+          )}
+        </CardContent>
+        {(tokens.length > 1 || page?.nextPageToken) && (
+          <CardFooter className="justify-between gap-3">
+            <Button
+              variant="outline"
+              disabled={tokens.length === 1 || query.isFetching}
+              onClick={() => setTokens((old) => old.slice(0, -1))}
+            >
+              <ChevronLeft data-icon="inline-start" />
+              Previous
+            </Button>
+            <span className="text-sm text-muted-foreground">
+              Page {tokens.length}
+            </span>
+            <Button
+              variant="outline"
+              disabled={!page?.nextPageToken || query.isFetching}
+              onClick={() => setTokens((old) => [...old, page?.nextPageToken])}
+            >
+              Next
+              <ChevronRight data-icon="inline-end" />
+            </Button>
+          </CardFooter>
+        )}
+      </Card>
       {saving && (
         <FilterDialog
           filter={{

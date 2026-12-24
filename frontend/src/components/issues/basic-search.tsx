@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query"
 import { ChevronDown } from "lucide-react"
 import { useState } from "react"
-import { Failure } from "@/components/common"
+import { Failure, SearchBox } from "@/components/common"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -18,7 +18,6 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover"
-import { ScrollArea } from "@/components/ui/scroll-area"
 import { Skeleton } from "@/components/ui/skeleton"
 import { metaQuery } from "@/hooks/use-data"
 import type { Criteria } from "@/lib/types"
@@ -39,10 +38,18 @@ function MultiFilter({
   options: Choice[]
   onChange: (values: string[]) => void
 }) {
+  const [text, setText] = useState("")
+  const matches = options.filter((option) =>
+    option.label.toLowerCase().includes(text.trim().toLowerCase())
+  )
   return (
     <Field>
       <FieldLabel>{label}</FieldLabel>
-      <Popover>
+      <Popover
+        onOpenChange={(open) => {
+          if (!open) setText("")
+        }}
+      >
         <PopoverTrigger asChild>
           <Button
             variant="outline"
@@ -60,41 +67,41 @@ function MultiFilter({
         <PopoverContent align="start" className="w-60">
           <FieldSet>
             <FieldLegend variant="label">{label}</FieldLegend>
-            <ScrollArea className="max-h-64 overflow-auto">
-              <FieldGroup className="gap-2">
-                {options.length === 0 && (
-                  <p className="text-sm text-muted-foreground">
-                    No options available.
-                  </p>
-                )}
-                {options.map((option) => (
-                  <Field orientation="horizontal" key={option.value}>
-                    <FieldLabel className="flex items-center gap-2">
-                      <Checkbox
-                        checked={selected.includes(option.value)}
-                        onCheckedChange={(checked) =>
-                          onChange(
-                            checked
-                              ? [...selected, option.value]
-                              : selected.filter((item) => item !== option.value)
-                          )
-                        }
-                      />
-                      {option.label}
-                    </FieldLabel>
-                  </Field>
-                ))}
-                {!!selected.length && (
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => onChange([])}
-                  >
-                    Clear
-                  </Button>
-                )}
-              </FieldGroup>
-            </ScrollArea>
+            <SearchBox
+              label={`Search ${label.toLowerCase()}`}
+              autoFocus
+              value={text}
+              onChange={setText}
+            />
+            <FieldGroup className="max-h-60 gap-2 overflow-y-auto p-1">
+              {matches.length === 0 && (
+                <p className="text-sm text-muted-foreground">
+                  No matching options.
+                </p>
+              )}
+              {matches.map((option) => (
+                <Field orientation="horizontal" key={option.value}>
+                  <FieldLabel className="flex items-center gap-2">
+                    <Checkbox
+                      checked={selected.includes(option.value)}
+                      onCheckedChange={(checked) =>
+                        onChange(
+                          checked
+                            ? [...selected, option.value]
+                            : selected.filter((item) => item !== option.value)
+                        )
+                      }
+                    />
+                    {option.label}
+                  </FieldLabel>
+                </Field>
+              ))}
+              {!!selected.length && (
+                <Button variant="ghost" size="sm" onClick={() => onChange([])}>
+                  Clear
+                </Button>
+              )}
+            </FieldGroup>
           </FieldSet>
         </PopoverContent>
       </Popover>

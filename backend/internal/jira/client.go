@@ -19,7 +19,7 @@ const REST = "/rest/api/3"
 const Agile = "/rest/agile/1.0"
 const DetailProjection = "?fields=*all,-comment,-worklog&expand=names"
 
-var ListFields = []string{"summary", "status", "priority", "issuetype", "assignee", "updated", "project", "labels"}
+var ListFields = []string{"summary", "status", "priority", "issuetype", "assignee", "reporter", "updated", "project", "labels"}
 var IssueKey = regexp.MustCompile(`^[A-Z][A-Z0-9_]*-[1-9][0-9]*$`)
 var numericID = regexp.MustCompile(`^[1-9][0-9]*$`)
 

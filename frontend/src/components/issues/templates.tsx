@@ -170,7 +170,7 @@ export function TemplateEditor({
     setDrafts((old) => ({ ...old, [scope]: ids }))
   }
   return (
-    <div className="flex min-w-0 flex-col gap-4">
+    <div className="flex min-h-0 min-w-0 flex-col gap-4">
       {save.isError && (
         <Failure error={save.error} title="Couldn’t save template" />
       )}
@@ -185,7 +185,7 @@ export function TemplateEditor({
           ]}
         />
       </FieldGroup>
-      <section className="flex flex-col gap-2">
+      <section className="flex min-h-0 flex-col gap-2">
         <h3 className="text-sm font-semibold">Property order</h3>
         {selected.length === 0 && <Nothing title="No fields selected" />}
         <DndContext
@@ -206,7 +206,7 @@ export function TemplateEditor({
             items={selected}
             strategy={verticalListSortingStrategy}
           >
-            <ul className="flex max-h-80 flex-col gap-1.5 overflow-y-auto p-1">
+            <ul className="flex max-h-60 min-h-0 flex-col gap-1.5 overflow-y-auto p-1">
               {selected.map((id) => (
                 <SortableField
                   key={id}
@@ -222,11 +222,16 @@ export function TemplateEditor({
         </DndContext>
       </section>
       <Separator />
-      <FieldSet>
+      <FieldSet className="min-h-0">
         <FieldLegend variant="label">Available fields</FieldLegend>
-        <FieldGroup className="gap-2">
-          <SearchBox label="Find a field" value={text} onChange={setText} />
-          <FieldGroup className="max-h-64 gap-2 overflow-y-auto p-1">
+        <FieldGroup className="min-h-0 gap-2">
+          <SearchBox
+            autoFocus
+            label="Find a field"
+            value={text}
+            onChange={setText}
+          />
+          <FieldGroup className="max-h-60 min-h-0 gap-2 overflow-y-auto p-1">
             {!matching.length && <Nothing title="No matching fields" />}
             {matching.map((field) => (
               <Field key={field.id} orientation="horizontal">
@@ -290,7 +295,7 @@ export function Properties({ detail }: { detail: IssueDetail }) {
                 Customize
               </Button>
             </SheetTrigger>
-            <SheetContent className="overflow-y-auto sm:max-w-md">
+            <SheetContent className="overflow-hidden sm:max-w-md">
               <SheetHeader>
                 <SheetTitle>Customize properties</SheetTitle>
                 <SheetDescription>
@@ -298,7 +303,7 @@ export function Properties({ detail }: { detail: IssueDetail }) {
                   template.
                 </SheetDescription>
               </SheetHeader>
-              <div className="px-4 pb-5">
+              <div className="flex min-h-0 flex-1 flex-col px-4 pb-5">
                 {fields.isError && <Failure error={fields.error} />}
                 {(fields.isPending || templates.isPending) && (
                   <LoadingRows count={4} />

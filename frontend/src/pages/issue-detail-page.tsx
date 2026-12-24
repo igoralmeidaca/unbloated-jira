@@ -1,3 +1,5 @@
+import { usePageTitle } from "@/hooks/use-page-title"
+import { IssueTypeBadge } from "@/components/issues/issue-tones"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { ArrowLeft, Copy, ExternalLink, Pencil, RefreshCw } from "lucide-react"
 import { useEffect, useState } from "react"
@@ -41,6 +43,11 @@ export function IssueDetailPage() {
   const { key = "" } = useParams()
   const issueKey = key.toUpperCase()
   const detail = useQuery(detailQuery(issueKey))
+  usePageTitle(
+    detail.data
+      ? `${detail.data.issue.key} · ${detail.data.issue.fields.summary}`
+      : issueKey
+  )
   const viewer = useQuery(viewerQuery)
   const client = useQueryClient()
   useEffect(() => {
@@ -157,12 +164,10 @@ function IssueContent({
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <Badge variant="outline" className="font-mono">
+          <Badge variant="issueKey" className="font-mono">
             {issue.key}
           </Badge>
-          {fields.issuetype && (
-            <Badge variant="secondary">{fields.issuetype.name}</Badge>
-          )}
+          {fields.issuetype && <IssueTypeBadge name={fields.issuetype.name} />}
           <StatusBadge status={fields.status} />
         </div>
         {summary === undefined ? (

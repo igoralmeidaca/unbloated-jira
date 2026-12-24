@@ -2,9 +2,13 @@ package jira
 
 import (
 	"fmt"
+	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode"
+
+	"github.com/google/uuid"
 
 	"github.com/yuin/goldmark"
 	"github.com/yuin/goldmark/ast"
@@ -151,8 +155,95 @@ func convert(n ast.Node, source []byte, marks []Node) []Node {
 	return []Node{node}
 }
 
+// Mention identifies an explicitly selected Jira user at a Unicode code point offset.
+type Mention struct {
+	AccountID   string `json:"accountId"`
+	DisplayName string `json:"displayName"`
+	Start       int    `json:"start"`
+}
+
+func CommentADF(markdown string, mentions []Mention) (Node, error) {
+	if len(mentions) == 0 {
+		return MarkdownToADF(markdown), nil
+	}
+	if len(mentions) > 100 {
+		return Node{}, fmt.Errorf("too many comment mentions")
+	}
+	mentions = slices.Clone(mentions)
+	slices.SortFunc(mentions, func(a, b Mention) int {
+		if a.Start < b.Start {
+			return -1
+		}
+		if a.Start > b.Start {
+			return 1
+		}
+		return 0
+	})
+	source := []rune(markdown)
+	prefix := "\uE000" + uuid.NewString() + ":"
+	var tagged strings.Builder
+	last := 0
+	for i, m := range mentions {
+		label := "@" + m.DisplayName
+		width := len([]rune(label))
+		if m.AccountID == "" || len(m.AccountID) > 255 || strings.TrimSpace(m.DisplayName) == "" || len(m.DisplayName) > 255 ||
+			strings.ContainsAny(m.DisplayName, "\r\n") || m.Start < last || m.Start > len(source)-width ||
+			string(source[m.Start:m.Start+width]) != label {
+			return Node{}, fmt.Errorf("invalid comment mention")
+		}
+		tagged.WriteString(string(source[last:m.Start]))
+		fmt.Fprintf(&tagged, "%s%d\uE001", prefix, i)
+		last = m.Start + width
+	}
+	tagged.WriteString(string(source[last:]))
+	doc := MarkdownToADF(tagged.String())
+	tokens := regexp.MustCompile(regexp.QuoteMeta(prefix) + `([0-9]+)\x{E001}`)
+	expandMentions(&doc, mentions, tokens, false)
+	return doc, nil
+}
+
+func expandMentions(parent *Node, mentions []Mention, tokens *regexp.Regexp, literal bool) {
+	literal = literal || parent.Type == "codeBlock"
+	var content []Node
+	for _, node := range parent.Content {
+		if node.Type != "text" {
+			expandMentions(&node, mentions, tokens, literal)
+			content = append(content, node)
+			continue
+		}
+		matches := tokens.FindAllStringSubmatchIndex(node.Text, -1)
+		if len(matches) == 0 {
+			content = append(content, node)
+			continue
+		}
+		last := 0
+		isCode := literal || slices.ContainsFunc(node.Marks, func(mark Node) bool { return mark.Type == "code" })
+		for _, match := range matches {
+			if last < match[0] {
+				content = append(content, Node{Type: "text", Text: node.Text[last:match[0]], Marks: node.Marks})
+			}
+			index, _ := strconv.Atoi(node.Text[match[2]:match[3]])
+			mention := mentions[index]
+			label := "@" + mention.DisplayName
+			if isCode {
+				content = append(content, Node{Type: "text", Text: label, Marks: node.Marks})
+			} else {
+				content = append(content, Node{Type: "mention", Attrs: map[string]any{"id": mention.AccountID, "text": label, "accessLevel": ""}})
+			}
+			last = match[1]
+		}
+		if last < len(node.Text) {
+			content = append(content, Node{Type: "text", Text: node.Text[last:], Marks: node.Marks})
+		}
+	}
+	parent.Content = content
+}
+
 func ReplyADF(markdown, author, excerpt string) Node {
-	doc := MarkdownToADF(markdown)
+	return QuoteReply(MarkdownToADF(markdown), author, excerpt)
+}
+
+func QuoteReply(doc Node, author, excerpt string) Node {
 	excerpt = strings.Join(strings.Fields(excerpt), " ")
 	runes := []rune(excerpt)
 	if len(runes) > 240 {
