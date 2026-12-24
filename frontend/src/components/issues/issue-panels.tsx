@@ -301,11 +301,7 @@ export function CommentsPanel({
       if (!command.remove) reset()
       if (command.remove && query.data?.comments.length === 1 && page > 0)
         setPage(Math.max(0, page - query.data.maxResults))
-      if (!command.id && query.data)
-        setPage(
-          Math.floor(query.data.total / Math.max(1, query.data.maxResults)) *
-            query.data.maxResults
-        )
+      if (!command.id) setPage(0)
       return client.invalidateQueries({
         queryKey: ["jira", "comments", issueKey],
       })

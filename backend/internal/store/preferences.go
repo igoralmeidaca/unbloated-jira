@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"strconv"
+	"strings"
 )
 
 type TableColumns struct {
@@ -13,21 +14,35 @@ type TableColumns struct {
 	Hidden []string       `json:"hidden"`
 	Widths map[string]int `json:"widths"`
 }
+type TimeTrackingPreference struct {
+	EstimateField string `json:"estimateField"`
+	SpentField    string `json:"spentField"`
+}
 type Preferences struct {
-	Columns      TableColumns      `json:"columns"`
-	PinnedBoards []string          `json:"pinnedBoards"`
-	BoardViews   map[string]string `json:"boardViews"`
+	Columns        TableColumns           `json:"columns"`
+	PinnedBoards   []string               `json:"pinnedBoards"`
+	BoardViews     map[string]string      `json:"boardViews"`
+	IssueTemplates map[string]string      `json:"issueTemplates"`
+	TimeTracking   TimeTrackingPreference `json:"timeTracking"`
 }
 type PreferenceUpdate struct {
-	Columns      *TableColumns     `json:"columns"`
-	PinnedBoards *[]string         `json:"pinnedBoards"`
-	BoardViews   map[string]string `json:"boardViews"`
+	Columns        *TableColumns           `json:"columns"`
+	PinnedBoards   *[]string               `json:"pinnedBoards"`
+	BoardViews     map[string]string       `json:"boardViews"`
+	IssueTemplates map[string]string       `json:"issueTemplates"`
+	TimeTracking   *TimeTrackingPreference `json:"timeTracking"`
 }
 
 const readPreferences = "SELECT preferences FROM user_preferences WHERE user_id=?"
 
 func scanPreferences(row *sql.Row) (Preferences, error) {
-	prefs := Preferences{Columns: TableColumns{Order: []string{}, Hidden: []string{}, Widths: map[string]int{}}, PinnedBoards: []string{}, BoardViews: map[string]string{}}
+	prefs := Preferences{
+		Columns:        TableColumns{Order: []string{}, Hidden: []string{}, Widths: map[string]int{}},
+		PinnedBoards:   []string{},
+		BoardViews:     map[string]string{},
+		IssueTemplates: map[string]string{},
+		TimeTracking:   TimeTrackingPreference{EstimateField: "timeoriginalestimate", SpentField: "timespent"},
+	}
 	var raw []byte
 	err := row.Scan(&raw)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -37,6 +52,21 @@ func scanPreferences(row *sql.Row) (Preferences, error) {
 		return prefs, err
 	}
 	err = json.Unmarshal(raw, &prefs)
+	if prefs.Columns.Widths == nil {
+		prefs.Columns.Widths = map[string]int{}
+	}
+	if prefs.BoardViews == nil {
+		prefs.BoardViews = map[string]string{}
+	}
+	if prefs.IssueTemplates == nil {
+		prefs.IssueTemplates = map[string]string{}
+	}
+	if prefs.TimeTracking.EstimateField == "" {
+		prefs.TimeTracking.EstimateField = "timeoriginalestimate"
+	}
+	if prefs.TimeTracking.SpentField == "" {
+		prefs.TimeTracking.SpentField = "timespent"
+	}
 	return prefs, err
 }
 
@@ -68,6 +98,16 @@ func (s *SQLite) SavePreferences(ctx context.Context, user string, update Prefer
 		for id, view := range update.BoardViews {
 			prefs.BoardViews[id] = view
 		}
+		for issueType, target := range update.IssueTemplates {
+			if target == "" {
+				delete(prefs.IssueTemplates, issueType)
+			} else {
+				prefs.IssueTemplates[issueType] = target
+			}
+		}
+		if update.TimeTracking != nil {
+			prefs.TimeTracking = *update.TimeTracking
+		}
 		raw, err := json.Marshal(prefs)
 		if err != nil {
 			return err
@@ -97,6 +137,20 @@ func (u PreferenceUpdate) validate() error {
 	}
 	for id, view := range u.BoardViews {
 		if !validBoardID(id) || (view != "list" && view != "kanban") {
+			return ErrInvalid
+		}
+	}
+	if len(u.IssueTemplates) > 200 {
+		return ErrInvalid
+	}
+	for issueType, target := range u.IssueTemplates {
+		if strings.TrimSpace(issueType) == "" || len(issueType) > 255 || len(target) > 255 {
+			return ErrInvalid
+		}
+	}
+	if u.TimeTracking != nil {
+		e, s := strings.TrimSpace(u.TimeTracking.EstimateField), strings.TrimSpace(u.TimeTracking.SpentField)
+		if e == "" || s == "" || len(e) > 255 || len(s) > 255 {
 			return ErrInvalid
 		}
 	}

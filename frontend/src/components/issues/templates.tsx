@@ -15,7 +15,7 @@ import {
 } from "@dnd-kit/sortable"
 import { CSS } from "@dnd-kit/utilities"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { GripVertical, SlidersHorizontal, X } from "lucide-react"
+import { GripVertical, Settings, X } from "lucide-react"
 import { useState } from "react"
 import { toast } from "sonner"
 import {
@@ -45,7 +45,8 @@ import {
 } from "@/components/ui/sheet"
 import { Spinner } from "@/components/ui/spinner"
 import { api } from "@/lib/api"
-import { templatesQuery } from "@/hooks/use-data"
+import { metaQuery, templatesQuery } from "@/hooks/use-data"
+import { usePreferences } from "@/hooks/use-preferences"
 import type { FieldDef, IssueDetail, Templates } from "@/lib/types"
 import { StatusMenu } from "./issue-list"
 import { PropertyEditor } from "./property-editor"
@@ -111,18 +112,22 @@ function SortableField({
 
 export function TemplateEditor({
   initial,
+  activeScope,
   templates,
   issueTypes,
   fields,
+  onApplyScope,
   onSave,
 }: {
   initial?: string
+  activeScope?: string
   templates: Templates
   issueTypes: string[]
   fields: FieldDef[]
+  onApplyScope?: (scope: string) => Promise<unknown>
   onSave?: () => void
 }) {
-  const [scope, setScope] = useState(initial || defaultScope)
+  const [scope, setScope] = useState(activeScope || initial || defaultScope)
   const [drafts, setDrafts] = useState<Record<string, string[]>>({})
   const [text, setText] = useState("")
   const type = scope === defaultScope ? "" : scope
@@ -134,16 +139,21 @@ export function TemplateEditor({
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates })
   )
   const save = useMutation({
-    mutationFn: (remove: boolean) =>
-      remove
-        ? api<void>(`/templates/${encodeURIComponent(type)}`, "DELETE")
-        : api<void>("/templates", "PUT", { issueType: type, fields: selected }),
+    mutationFn: async (remove: boolean) => {
+      if (remove) {
+        await api<void>(`/templates/${encodeURIComponent(type)}`, "DELETE")
+        if (onApplyScope) await onApplyScope(defaultScope)
+        return
+      }
+      await api<void>("/templates", "PUT", { issueType: type, fields: selected })
+      if (onApplyScope) await onApplyScope(scope)
+    },
     onSuccess: async (_, remove) => {
       await client.invalidateQueries({ queryKey: templatesQuery.queryKey })
       setDrafts((old) =>
         Object.fromEntries(Object.entries(old).filter(([key]) => key !== scope))
       )
-      toast.success(remove ? "Override removed" : "Template saved")
+      toast.success(remove ? "Switched to default template" : "Template applied")
       onSave?.()
     },
   })
@@ -268,6 +278,7 @@ export function Properties({ detail }: { detail: IssueDetail }) {
   const { issue } = detail
   const issueType = issue.fields.issuetype?.name
   const templates = useQuery(templatesQuery)
+  const { preferences, save: savePreferences } = usePreferences()
   const [open, setOpen] = useState(false)
   const fields = useQuery({
     queryKey: ["jira", "fields"],
@@ -275,15 +286,26 @@ export function Properties({ detail }: { detail: IssueDetail }) {
       api<FieldDef[]>("/jira/fields", "GET", undefined, signal),
     enabled: open,
   })
-  const propertyFields = layout(templates.data, issueType)
-  const templateName =
-    templates.data && issueType && templates.data.byIssueType[issueType]
-      ? `${issueType} template`
-      : "Default template"
+  const meta = useQuery({ ...metaQuery, enabled: open })
+  const preferredScope = issueType
+    ? preferences.data?.issueTemplates?.[issueType]
+    : undefined
+  const activeScope =
+    preferredScope === defaultScope
+      ? defaultScope
+      : preferredScope && templates.data?.byIssueType[preferredScope]
+        ? preferredScope
+        : issueType && templates.data?.byIssueType[issueType]
+          ? issueType
+          : defaultScope
+  const propertyFields =
+    activeScope === defaultScope
+      ? (templates.data?.default?.fields ?? [])
+      : layout(templates.data, activeScope)
   return (
-    <aside
+    <section
       aria-labelledby="issue-properties-heading"
-      className="min-w-0 self-start rounded-2xl border bg-tray p-1.5 lg:sticky lg:top-4 lg:col-start-2 lg:row-span-2 lg:row-start-1"
+      className="min-w-0 rounded-2xl border bg-tray p-1.5"
     >
       <header className="flex min-w-0 items-center justify-between gap-2 px-2 py-1">
         <h2
@@ -292,24 +314,22 @@ export function Properties({ detail }: { detail: IssueDetail }) {
         >
           Properties
         </h2>
-        <span
-          className="flex-1 truncate text-xs text-muted-foreground"
-          title={templateName}
-        >
-          {templateName}
-        </span>
         <Sheet open={open} onOpenChange={setOpen}>
           <SheetTrigger asChild>
-            <Button variant="ghost" size="xs">
-              <SlidersHorizontal data-icon="inline-start" />
-              Customize
+            <Button
+              variant="ghost"
+              size="icon-xs"
+              aria-label="Customize properties"
+              title="Customize properties"
+            >
+              <Settings />
             </Button>
           </SheetTrigger>
           <SheetContent className="overflow-hidden sm:max-w-md">
             <SheetHeader>
               <SheetTitle>Customize properties</SheetTitle>
               <SheetDescription>
-                Choose and reorder fields for a default or issue-type template.
+                Choose a template and reorder fields for this issue type.
               </SheetDescription>
             </SheetHeader>
             <div className="flex min-h-0 flex-1 flex-col px-4 pb-5">
@@ -319,10 +339,22 @@ export function Properties({ detail }: { detail: IssueDetail }) {
               )}
               {fields.data && templates.data && (
                 <TemplateEditor
+                  key={`${issueType ?? ""}:${activeScope}`}
                   initial={issueType}
-                  issueTypes={[]}
+                  activeScope={activeScope}
+                  issueTypes={
+                    meta.data?.issueTypes.map((item) => item.name) ?? []
+                  }
                   templates={templates.data}
                   fields={fields.data}
+                  onApplyScope={
+                    issueType
+                      ? (nextScope) =>
+                          savePreferences.mutateAsync({
+                            issueTemplates: { [issueType]: nextScope },
+                          })
+                      : undefined
+                  }
                   onSave={() => setOpen(false)}
                 />
               )}
@@ -330,7 +362,7 @@ export function Properties({ detail }: { detail: IssueDetail }) {
           </SheetContent>
         </Sheet>
       </header>
-      <div className="rounded-xl border bg-card p-3 lg:max-h-[calc(100svh-5rem)] lg:overflow-y-auto">
+      <div className="rounded-xl border bg-card p-3">
         {templates.isPending && <LoadingRows count={5} />}
         {templates.isError && <Failure error={templates.error} />}
         {templates.data && !propertyFields.length && (
@@ -364,6 +396,6 @@ export function Properties({ detail }: { detail: IssueDetail }) {
             )
           })}
       </div>
-    </aside>
+    </section>
   )
 }

@@ -8,10 +8,16 @@ export interface TableColumns {
   hidden: string[]
   widths: Record<string, number>
 }
-interface Preferences {
+export interface TimeTrackingPreference {
+  estimateField: string
+  spentField: string
+}
+export interface Preferences {
   columns: TableColumns
   pinnedBoards: string[]
   boardViews: Record<string, BoardView>
+  issueTemplates: Record<string, string>
+  timeTracking: TimeTrackingPreference
 }
 const key = ["preferences"]
 

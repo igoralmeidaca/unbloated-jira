@@ -74,6 +74,9 @@
   --color-chart-3: var(--orange);
   --color-chart-4: var(--blue);
   --color-chart-5: var(--red);
+  --color-time-ok: var(--time-ok);
+  --color-time-over: var(--time-over);
+  --color-time-rest: var(--time-rest);
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
   --radius-lg: var(--radius);
@@ -144,6 +147,9 @@
   --sidebar-accent-foreground: #18181b;
   --sidebar-border: #e6e6e2;
   --sidebar-ring: #6e5bf0;
+  --time-ok: #86efac;
+  --time-over: #fca5a5;
+  --time-rest: #c8c8cc;
 }
 
 .dark {
@@ -206,6 +212,9 @@
   --sidebar-accent-foreground: #ececee;
   --sidebar-border: #232327;
   --sidebar-ring: #9384f6;
+  --time-ok: #4fc98f;
+  --time-over: #f0726b;
+  --time-rest: #46464e;
 }
 
 @layer base {

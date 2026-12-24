@@ -14,6 +14,7 @@ import {
   LinkedItems,
 } from "@/components/issues/issue-panels"
 import { Properties } from "@/components/issues/templates"
+import { TimeTracking } from "@/components/issues/time-tracking"
 import { Badge } from "@/components/ui/badge"
 import {
   Breadcrumb,
@@ -389,7 +390,10 @@ function IssueContent({
           </CardContent>
         </Card>
       </div>
-      <Properties detail={detail} />
+      <aside className="flex min-w-0 flex-col gap-4 self-start lg:sticky lg:top-4 lg:col-start-2 lg:row-span-2 lg:row-start-1">
+        <Properties detail={detail} />
+        <TimeTracking detail={detail} />
+      </aside>
     </div>
   )
 }

@@ -88,7 +88,9 @@ export function StatusMenu({
           <Button
             variant={compact ? "property" : "ghost"}
             className={
-              compact ? "w-full min-w-0 justify-between px-1" : undefined
+              compact
+                ? "w-full min-w-0 justify-between px-1"
+                : "max-w-full min-w-0"
             }
             size="sm"
             disabled={change.isPending}
@@ -282,21 +284,25 @@ function ColumnResizeHandle({
   width,
   active,
   disabled,
-  preview,
-  commit,
-  reset,
-  cancel,
+  onStart,
+  onMove,
+  onCommit,
+  onReset,
+  onCancel,
+  onStep,
 }: {
   column: ColumnID
   width: number
   active: boolean
   disabled: boolean
-  preview: (width: number) => void
-  commit: (width: number) => void
-  reset: () => void
-  cancel: () => void
+  onStart: () => void
+  onMove: (deltaX: number) => void
+  onCommit: (deltaX: number) => void
+  onReset: () => void
+  onCancel: () => void
+  onStep: (deltaX: number) => void
 }) {
-  const pointer = useRef<{ id: number; x: number; width: number }>(undefined)
+  const pointer = useRef<{ id: number; x: number }>(undefined)
   return (
     <span
       role="separator"
@@ -305,7 +311,7 @@ function ColumnResizeHandle({
       title={`Resize ${columnLabels[column]} · Double-click to reset`}
       aria-valuemin={minColumnWidth}
       aria-valuemax={maxColumnWidth}
-      aria-valuenow={width}
+      aria-valuenow={Math.round(width)}
       aria-disabled={disabled || undefined}
       tabIndex={disabled ? -1 : 0}
       className={cn(
@@ -318,30 +324,29 @@ function ColumnResizeHandle({
         event.preventDefault()
         event.currentTarget.focus()
         event.currentTarget.setPointerCapture(event.pointerId)
-        pointer.current = { id: event.pointerId, x: event.clientX, width }
-        preview(width)
+        pointer.current = { id: event.pointerId, x: event.clientX }
+        onStart()
       }}
       onPointerMove={(event) => {
         const start = pointer.current
-        if (start?.id === event.pointerId)
-          preview(clampWidth(start.width + event.clientX - start.x))
+        if (start?.id === event.pointerId) onMove(event.clientX - start.x)
       }}
       onPointerUp={(event) => {
         const start = pointer.current
         if (start?.id !== event.pointerId) return
         pointer.current = undefined
-        const next = clampWidth(start.width + event.clientX - start.x)
-        if (next === start.width) cancel()
-        else commit(next)
+        const delta = event.clientX - start.x
+        if (delta === 0) onCancel()
+        else onCommit(delta)
       }}
       onLostPointerCapture={() => {
         if (pointer.current) {
           pointer.current = undefined
-          cancel()
+          onCancel()
         }
       }}
       onDoubleClick={() => {
-        if (!disabled) reset()
+        if (!disabled) onReset()
       }}
       onKeyDown={(event) => {
         if (
@@ -350,7 +355,7 @@ function ColumnResizeHandle({
         )
           return
         event.preventDefault()
-        commit(clampWidth(width + (event.key === "ArrowRight" ? 10 : -10)))
+        onStep(event.key === "ArrowRight" ? 12 : -12)
       }}
     >
       <span
@@ -376,34 +381,88 @@ export function IssueTable({
 }) {
   const client = useQueryClient()
   const { preferences, save } = usePreferences()
+  const tableRef = useRef<HTMLTableElement>(null)
+  const dragSnapshot = useRef<Record<string, number>>(undefined)
   const [sort, setSort] = useState<{
     column: ColumnID
     direction: "ascending" | "descending"
   }>()
-  const [resize, setResize] = useState<{ column: ColumnID; width: number }>()
+  const [resize, setResize] = useState<{
+    column: ColumnID
+    widths: Record<string, number>
+  }>()
   const configured = preferences.data?.columns
   const order = Array.from(
     new Set([...(configured?.order ?? []), ...defaultOrder])
   ).filter((id): id is ColumnID => defaultOrder.includes(id as ColumnID))
   const hidden = configured?.hidden ?? []
-  const widths = configured?.widths ?? {}
-  const widthOf = (column: ColumnID) =>
-    resize?.column === column
-      ? resize.width
-      : (widths[column] ?? defaultWidths[column])
+  const storedWidths = configured?.widths ?? {}
+  const visible = order.filter((id) => !hidden.includes(id))
+  const columns = visible.length ? visible : defaultOrder
+  const activeWidths = resize?.widths ?? storedWidths
+  const weightOf = (column: ColumnID) =>
+    activeWidths[column] ?? defaultWidths[column]
+  const totalWeight =
+    columns.reduce((total, column) => total + weightOf(column), 0) || 1
   const disabled = !preferences.isSuccess || save.isPending
 
-  function saveWidth(column: ColumnID, width?: number) {
-    const next = { ...widths }
-    if (width === undefined) delete next[column]
-    else next[column] = width
+  function snapshotPixels(): Record<string, number> {
+    const measured = tableRef.current?.getBoundingClientRect().width
+    const baseTotal =
+      columns.reduce(
+        (sum, col) => sum + (storedWidths[col] ?? defaultWidths[col]),
+        0
+      ) || 1
+    const targetTotal = measured && measured > 0 ? measured : baseTotal
+    return Object.fromEntries(
+      columns.map((col) => [
+        col,
+        ((storedWidths[col] ?? defaultWidths[col]) / baseTotal) * targetTotal,
+      ])
+    )
+  }
+
+  function computeAdjusted(
+    base: Record<string, number>,
+    column: ColumnID,
+    deltaX: number
+  ): Record<string, number> {
+    const index = columns.indexOf(column)
+    if (index === -1 || columns.length < 2) return storedWidths
+    const neighbor =
+      index < columns.length - 1 ? columns[index + 1] : columns[index - 1]
+    const direction = index < columns.length - 1 ? 1 : -1
+    const colStart = base[column] ?? defaultWidths[column]
+    const neighborStart = base[neighbor] ?? defaultWidths[neighbor]
+    const pairSum = colStart + neighborStart
+    const minW = Math.min(minColumnWidth, pairSum / 2)
+    const nextCol = Math.min(
+      pairSum - minW,
+      Math.max(minW, colStart + deltaX * direction)
+    )
+    const nextNeighbor = pairSum - nextCol
+    const scaled = { ...base, [column]: nextCol, [neighbor]: nextNeighbor }
+    const sum = Object.values(scaled).reduce((acc, value) => acc + value, 0)
+    const scale = sum > 0 ? Math.min(1, 1000 / Math.max(...Object.values(scaled))) : 1
+    const normalized: Record<string, number> = { ...storedWidths }
+    for (const col of columns) {
+      normalized[col] = clampWidth((scaled[col] ?? defaultWidths[col]) * scale)
+    }
+    return normalized
+  }
+
+  function commitWidths(nextWidths: Record<string, number>) {
     save.mutate(
-      { columns: { order, hidden, widths: next } },
+      { columns: { order, hidden, widths: nextWidths } },
       { onSettled: () => setResize(undefined) }
     )
   }
-  const visible = order.filter((id) => !hidden.includes(id))
-  const columns = visible.length ? visible : defaultOrder
+
+  function resetColumnWidth(column: ColumnID) {
+    const next = { ...storedWidths }
+    delete next[column]
+    commitWidths(next)
+  }
   const comparator = sort && compare[sort.column]
   const rows =
     sort && comparator
@@ -428,25 +487,23 @@ export function IssueTable({
         <ColumnsPicker
           order={order}
           hidden={hidden}
-          widths={widths}
+          widths={storedWidths}
           disabled={disabled || Boolean(resize)}
           save={(columns) => save.mutate({ columns })}
         />
       </div>
-      <Table
-        className="table-fixed"
-        style={{
-          width: columns.reduce((total, column) => total + widthOf(column), 0),
-        }}
-      >
+      <Table ref={tableRef} className="w-full table-fixed">
         <colgroup>
           {columns.map((column) => (
-            <col key={column} style={{ width: widthOf(column) }} />
+            <col
+              key={column}
+              style={{ width: `${(weightOf(column) / totalWeight) * 100}%` }}
+            />
           ))}
         </colgroup>
         <TableHeader>
           <TableRow>
-            {columns.map((column) => {
+            {columns.map((column, index) => {
               const direction =
                 sort?.column === column ? sort.direction : undefined
               const Icon =
@@ -472,18 +529,44 @@ export function IssueTable({
                       <Icon data-icon="inline-end" />
                     </Button>
                   ) : (
-                    columnLabels[column]
+                    <span className="block truncate">
+                      {columnLabels[column]}
+                    </span>
                   )}
-                  <ColumnResizeHandle
-                    column={column}
-                    width={widthOf(column)}
-                    active={resize?.column === column}
-                    disabled={disabled}
-                    preview={(width) => setResize({ column, width })}
-                    cancel={() => setResize(undefined)}
-                    commit={(width) => saveWidth(column, width)}
-                    reset={() => saveWidth(column)}
-                  />
+                  {index < columns.length - 1 && (
+                    <ColumnResizeHandle
+                      column={column}
+                      width={weightOf(column)}
+                      active={resize?.column === column}
+                      disabled={disabled}
+                      onStart={() => {
+                        const snap = snapshotPixels()
+                        dragSnapshot.current = snap
+                        setResize({ column, widths: computeAdjusted(snap, column, 0) })
+                      }}
+                      onMove={(deltaX) => {
+                        const snap = dragSnapshot.current ?? snapshotPixels()
+                        setResize({
+                          column,
+                          widths: computeAdjusted(snap, column, deltaX),
+                        })
+                      }}
+                      onCancel={() => {
+                        dragSnapshot.current = undefined
+                        setResize(undefined)
+                      }}
+                      onCommit={(deltaX) => {
+                        const snap = dragSnapshot.current ?? snapshotPixels()
+                        dragSnapshot.current = undefined
+                        commitWidths(computeAdjusted(snap, column, deltaX))
+                      }}
+                      onReset={() => resetColumnWidth(column)}
+                      onStep={(deltaX) => {
+                        const snap = snapshotPixels()
+                        commitWidths(computeAdjusted(snap, column, deltaX))
+                      }}
+                    />
+                  )}
                 </TableHead>
               )
             })}

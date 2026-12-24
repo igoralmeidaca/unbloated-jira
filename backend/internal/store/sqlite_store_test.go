@@ -230,4 +230,14 @@ func TestPreferenceWidthValidation(t *testing.T) {
 	if err != nil || len(reset.Columns.Widths) != 0 {
 		t.Fatalf("cleared widths: %+v %v", reset, err)
 	}
+	updated, err := db.SavePreferences(ctx, "alice", PreferenceUpdate{
+		IssueTemplates: map[string]string{"Story": "Bug"},
+		TimeTracking:   &TimeTrackingPreference{EstimateField: "customfield_10016", SpentField: "timespent"},
+	})
+	if err != nil || updated.IssueTemplates["Story"] != "Bug" || updated.TimeTracking.EstimateField != "customfield_10016" || updated.TimeTracking.SpentField != "timespent" {
+		t.Fatalf("templates/timeTracking: %+v %v", updated, err)
+	}
+	if _, err := db.SavePreferences(ctx, "alice", PreferenceUpdate{TimeTracking: &TimeTrackingPreference{EstimateField: "", SpentField: "timespent"}}); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("accepted empty time tracking field: %v", err)
+	}
 }

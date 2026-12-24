@@ -245,7 +245,7 @@ func (s server) comments(c *gin.Context) {
 	if key := keyParam(c); key != "" {
 		ctx, client := c.Request.Context(), cloud(c)
 		var data map[string]json.RawMessage
-		err := client.Do(ctx, http.MethodGet, jira.IssuePath(key)+"/comment"+pageParams(c)+"&orderBy=created", nil, &data)
+		err := client.Do(ctx, http.MethodGet, jira.IssuePath(key)+"/comment"+pageParams(c)+"&orderBy=-created", nil, &data)
 		if err == nil {
 			if ids := client.ResolveCommentMediaIDs(ctx, key, data["comments"]); len(ids) != 0 {
 				data["mediaIds"], err = json.Marshal(ids)
