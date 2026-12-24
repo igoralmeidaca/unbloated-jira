@@ -1,0 +1,194 @@
+package handlers
+
+import (
+	"encoding/json"
+	"errors"
+	"io"
+	"log"
+	"net/http"
+	"net/url"
+	"slices"
+	"time"
+
+	"github.com/gin-gonic/gin"
+	"unbloated-jira/internal/auth"
+	"unbloated-jira/internal/cache"
+	"unbloated-jira/internal/config"
+	"unbloated-jira/internal/crypto"
+	"unbloated-jira/internal/jira"
+	"unbloated-jira/internal/store"
+)
+
+type server struct {
+	store store.Store
+	auth  auth.Service
+	keys  *crypto.Keys
+	cache *cache.Cache
+}
+
+func Router(db store.Store, keys *crypto.Keys, cfg config.Config) *gin.Engine {
+	s := server{store: db, auth: auth.Service{Store: db, Keys: keys, Secure: cfg.SecureCookie}, keys: keys, cache: cache.New(7 * time.Minute)}
+	r := gin.New()
+	_ = r.SetTrustedProxies(nil)
+	r.Use(gin.Recovery(), originGuard(cfg.Origins))
+	api := r.Group("/api")
+	api.Use(func(c *gin.Context) {
+		c.Header("Cache-Control", "private, no-store")
+		c.Header("X-Content-Type-Options", "nosniff")
+		c.Next()
+	})
+	api.GET("/health", func(c *gin.Context) { c.JSON(200, gin.H{"status": "ok"}) })
+	api.POST("/auth/register", s.register)
+	api.POST("/auth/login", s.login)
+	local := api.Group("", s.requireAuth)
+	local.POST("/auth/logout", s.logout)
+	local.GET("/auth/me", s.me)
+	local.PUT("/auth/password", s.password)
+	local.GET("/settings/jira", s.connection)
+	local.PUT("/settings/jira", s.saveConnection)
+	local.POST("/settings/jira/test", s.testConnection)
+	local.DELETE("/settings/jira", s.disconnect)
+	local.POST("/settings/cache/refresh", s.refresh)
+	local.GET("/templates", s.templates)
+	local.GET("/templates/export", s.exportTemplates)
+	local.PUT("/templates", s.saveTemplate)
+	local.DELETE("/templates/:issueType", s.deleteTemplate)
+	local.POST("/templates/import", s.importTemplates)
+	local.GET("/filters", s.filters)
+	local.GET("/filters/export", s.exportFilters)
+	local.POST("/filters", s.saveFilter)
+	local.PUT("/filters/:id", s.saveFilter)
+	local.DELETE("/filters/:id", s.deleteFilter)
+	local.POST("/filters/import", s.importFilters)
+	cloud := local.Group("/jira", s.requireJira)
+	cloud.GET("/fields", s.fields)
+	cloud.GET("/meta", s.metadata)
+	cloud.GET("/users", s.users)
+	cloud.GET("/dashboard", s.dashboard)
+	cloud.POST("/search", s.search)
+	cloud.GET("/quick-search", s.quickSearch)
+	cloud.GET("/issues/:key", s.detail)
+	cloud.PUT("/issues/:key", s.updateIssue)
+	cloud.GET("/issues/:key/children", s.children)
+	cloud.GET("/issues/:key/transitions", s.transitions)
+	cloud.POST("/issues/:key/transitions", s.transition)
+	cloud.GET("/issues/:key/comments", s.comments)
+	cloud.POST("/issues/:key/comments", s.writeComment)
+	cloud.PUT("/issues/:key/comments/:id", s.writeComment)
+	cloud.DELETE("/issues/:key/comments/:id", s.deleteComment)
+	cloud.GET("/issues/:key/activity", s.activity)
+	cloud.GET("/attachments/:id/content", s.attachment)
+	cloud.GET("/boards", s.boards)
+	cloud.GET("/boards/:boardId", s.board)
+	r.NoRoute(func(c *gin.Context) { problem(c, 404, "Endpoint not found") })
+	return r
+}
+
+func originGuard(origins []string) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		origin := c.GetHeader("Origin")
+		parsed, err := url.Parse(origin)
+		allowed := origin != "" && (slices.Contains(origins, origin) || (err == nil && parsed.Host == c.Request.Host && (parsed.Scheme == "http" || parsed.Scheme == "https")))
+		if origin != "" {
+			c.Header("Vary", "Origin")
+			if allowed {
+				c.Header("Access-Control-Allow-Origin", origin)
+				c.Header("Access-Control-Allow-Credentials", "true")
+				c.Header("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS")
+				c.Header("Access-Control-Allow-Headers", "Content-Type, Range")
+			} else if c.Request.Method != http.MethodGet && c.Request.Method != http.MethodHead {
+				problem(c, 403, "Request origin is not allowed")
+				return
+			}
+		}
+		if c.Request.Method == http.MethodOptions && allowed {
+			c.AbortWithStatus(204)
+			return
+		}
+		if c.Request.Method != http.MethodGet && c.Request.Method != http.MethodHead && !allowed && c.GetHeader("Sec-Fetch-Site") == "cross-site" {
+			problem(c, 403, "Request origin is not allowed")
+			return
+		}
+		c.Next()
+	}
+}
+
+func problem(c *gin.Context, status int, message string) {
+	c.AbortWithStatusJSON(status, gin.H{"error": message})
+}
+
+func failure(c *gin.Context, err error) {
+	var apiErr *jira.APIError
+	switch {
+	case errors.As(err, &apiErr):
+		status := apiErr.Status
+		if status == 401 {
+			status = 403
+		}
+		if status < 400 || status >= 500 {
+			status = 502
+		}
+		if apiErr.RetryAfter != "" {
+			c.Header("Retry-After", apiErr.RetryAfter)
+		}
+		problem(c, status, apiErr.Message)
+	case errors.Is(err, store.ErrInvalid):
+		problem(c, 400, "Invalid request data")
+	case errors.Is(err, store.ErrNotFound):
+		problem(c, 404, "Resource not found")
+	case errors.Is(err, store.ErrConflict):
+		problem(c, 409, err.Error())
+	default:
+		log.Printf("%s: %T", c.FullPath(), err)
+		problem(c, 500, "Request could not be completed")
+	}
+}
+func body(c *gin.Context, out any) bool {
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 2<<20)
+	decoder := json.NewDecoder(c.Request.Body)
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(out); err != nil || decoder.Decode(new(any)) != io.EOF {
+		problem(c, 400, "Invalid JSON request")
+		return false
+	}
+	return true
+}
+func (s server) requireAuth(c *gin.Context) {
+	u, err := s.auth.Current(c)
+	if errors.Is(err, store.ErrNotFound) {
+		problem(c, 401, "Sign in to continue")
+		return
+	}
+	if err != nil {
+		failure(c, err)
+		return
+	}
+	c.Set("user", u)
+	c.Next()
+}
+func user(c *gin.Context) store.User    { return c.MustGet("user").(store.User) }
+func cloud(c *gin.Context) *jira.Client { return c.MustGet("jira").(*jira.Client) }
+func (s server) requireJira(c *gin.Context) {
+	credentials, err := s.credentials(user(c))
+	if err != nil {
+		failure(c, err)
+		return
+	}
+	if credentials.Token == "" {
+		problem(c, 409, "Connect Jira in Settings to continue")
+		return
+	}
+	c.Set("jira", jira.New(credentials))
+	c.Next()
+}
+func result(c *gin.Context, status int, value any, err error) {
+	if err != nil {
+		failure(c, err)
+		return
+	}
+	if status == 204 {
+		c.Status(status)
+		return
+	}
+	c.JSON(status, value)
+}

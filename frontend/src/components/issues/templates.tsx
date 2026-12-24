@@ -1,0 +1,361 @@
+import {
+  closestCenter,
+  DndContext,
+  KeyboardSensor,
+  PointerSensor,
+  useSensor,
+  useSensors,
+} from "@dnd-kit/core"
+import {
+  arrayMove,
+  SortableContext,
+  sortableKeyboardCoordinates,
+  useSortable,
+  verticalListSortingStrategy,
+} from "@dnd-kit/sortable"
+import { CSS } from "@dnd-kit/utilities"
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { GripVertical, SlidersHorizontal, X } from "lucide-react"
+import { useState } from "react"
+import { toast } from "sonner"
+import {
+  Failure,
+  LoadingRows,
+  Nothing,
+  Picker,
+  SearchBox,
+} from "@/components/common"
+import { Button } from "@/components/ui/button"
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card"
+import { Checkbox } from "@/components/ui/checkbox"
+import {
+  Field,
+  FieldGroup,
+  FieldLabel,
+  FieldLegend,
+  FieldSet,
+} from "@/components/ui/field"
+import { Separator } from "@/components/ui/separator"
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+  SheetTrigger,
+} from "@/components/ui/sheet"
+import { Spinner } from "@/components/ui/spinner"
+import { api } from "@/lib/api"
+import { templatesQuery } from "@/hooks/use-data"
+import type { FieldDef, IssueDetail, Templates } from "@/lib/types"
+import { StatusMenu } from "./issue-list"
+import { PropertyEditor } from "./property-editor"
+
+const defaultScope = "__default__"
+const fallbackName = (id: string) =>
+  ({ issuetype: "Issue type", fixVersions: "Fix versions" })[id] ??
+  id.replace(/^./, (value) => value.toUpperCase())
+const layout = (templates?: Templates, issueType?: string) =>
+  (issueType ? templates?.byIssueType[issueType]?.fields : undefined) ??
+  templates?.default?.fields ??
+  []
+
+function SortableField({
+  id,
+  name,
+  remove,
+}: {
+  id: string
+  name: string
+  remove: () => void
+}) {
+  const {
+    setNodeRef,
+    setActivatorNodeRef,
+    attributes,
+    listeners,
+    transform,
+    transition,
+  } = useSortable({ id })
+  return (
+    <li
+      ref={setNodeRef}
+      style={{
+        transform: CSS.Transform.toString(transform),
+        transition,
+      }}
+      className="flex min-w-0 items-center gap-2 rounded-lg border bg-card p-1.5"
+    >
+      <Button
+        size="icon-sm"
+        variant="ghost"
+        ref={setActivatorNodeRef}
+        aria-label={`Reorder ${name}`}
+        className="touch-none"
+        {...attributes}
+        {...listeners}
+      >
+        <GripVertical />
+      </Button>
+      <span className="min-w-0 flex-1 truncate text-sm">{name}</span>
+      <Button
+        size="icon-sm"
+        variant="ghost"
+        onClick={remove}
+        aria-label={`Remove ${name}`}
+      >
+        <X />
+      </Button>
+    </li>
+  )
+}
+
+export function TemplateEditor({
+  initial,
+  templates,
+  issueTypes,
+  fields,
+  onSave,
+}: {
+  initial?: string
+  templates: Templates
+  issueTypes: string[]
+  fields: FieldDef[]
+  onSave?: () => void
+}) {
+  const [scope, setScope] = useState(initial || defaultScope)
+  const [drafts, setDrafts] = useState<Record<string, string[]>>({})
+  const [text, setText] = useState("")
+  const type = scope === defaultScope ? "" : scope
+  const selected = drafts[scope] ?? layout(templates, type)
+  const client = useQueryClient()
+  const names = new Map(fields.map((field) => [field.id, field.name]))
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates })
+  )
+  const save = useMutation({
+    mutationFn: (remove: boolean) =>
+      remove
+        ? api<void>(`/templates/${encodeURIComponent(type)}`, "DELETE")
+        : api<void>("/templates", "PUT", { issueType: type, fields: selected }),
+    onSuccess: async (_, remove) => {
+      await client.invalidateQueries({ queryKey: templatesQuery.queryKey })
+      setDrafts((old) =>
+        Object.fromEntries(Object.entries(old).filter(([key]) => key !== scope))
+      )
+      toast.success(remove ? "Override removed" : "Template saved")
+      onSave?.()
+    },
+  })
+  const types = [
+    ...new Set([
+      ...(initial ? [initial] : []),
+      ...issueTypes,
+      ...Object.keys(templates.byIssueType),
+    ]),
+  ]
+  const matching = fields.filter((field) =>
+    `${field.name} ${field.id}`
+      .toLowerCase()
+      .includes(text.trim().toLowerCase())
+  )
+  function change(ids: string[]) {
+    setDrafts((old) => ({ ...old, [scope]: ids }))
+  }
+  return (
+    <div className="flex min-w-0 flex-col gap-4">
+      {save.isError && (
+        <Failure error={save.error} title="Couldn’t save template" />
+      )}
+      <FieldGroup className="gap-3">
+        <Picker
+          label="Issue type"
+          value={scope}
+          onChange={setScope}
+          options={[
+            { value: defaultScope, label: "All issue types (default)" },
+            ...types.map((name) => ({ label: name, value: name })),
+          ]}
+        />
+      </FieldGroup>
+      <section className="flex flex-col gap-2">
+        <h3 className="text-sm font-semibold">Property order</h3>
+        {selected.length === 0 && <Nothing title="No fields selected" />}
+        <DndContext
+          sensors={sensors}
+          collisionDetection={closestCenter}
+          onDragEnd={({ active, over }) => {
+            if (over && active.id !== over.id)
+              change(
+                arrayMove(
+                  selected,
+                  selected.indexOf(String(active.id)),
+                  selected.indexOf(String(over.id))
+                )
+              )
+          }}
+        >
+          <SortableContext
+            items={selected}
+            strategy={verticalListSortingStrategy}
+          >
+            <ul className="flex max-h-80 flex-col gap-1.5 overflow-y-auto p-1">
+              {selected.map((id) => (
+                <SortableField
+                  key={id}
+                  id={id}
+                  name={names.get(id) ?? fallbackName(id)}
+                  remove={() =>
+                    change(selected.filter((field) => field !== id))
+                  }
+                />
+              ))}
+            </ul>
+          </SortableContext>
+        </DndContext>
+      </section>
+      <Separator />
+      <FieldSet>
+        <FieldLegend variant="label">Available fields</FieldLegend>
+        <FieldGroup className="gap-2">
+          <SearchBox label="Find a field" value={text} onChange={setText} />
+          <FieldGroup className="max-h-64 gap-2 overflow-y-auto p-1">
+            {!matching.length && <Nothing title="No matching fields" />}
+            {matching.map((field) => (
+              <Field key={field.id} orientation="horizontal">
+                <FieldLabel className="flex min-w-0 items-center gap-2">
+                  <Checkbox
+                    checked={selected.includes(field.id)}
+                    onCheckedChange={(checked) =>
+                      change(
+                        checked
+                          ? [...selected, field.id]
+                          : selected.filter((item) => item !== field.id)
+                      )
+                    }
+                  />
+                  <span className="truncate">{field.name}</span>
+                </FieldLabel>
+              </Field>
+            ))}
+          </FieldGroup>
+        </FieldGroup>
+      </FieldSet>
+      <div className="flex flex-wrap gap-2">
+        <Button onClick={() => save.mutate(false)} disabled={save.isPending}>
+          {save.isPending && <Spinner data-icon="inline-start" />}Save template
+        </Button>
+        {type && templates.byIssueType[type] && (
+          <Button
+            variant="outline"
+            onClick={() => save.mutate(true)}
+            disabled={save.isPending}
+          >
+            Use default template
+          </Button>
+        )}
+      </div>
+    </div>
+  )
+}
+
+export function Properties({ detail }: { detail: IssueDetail }) {
+  const { issue } = detail
+  const issueType = issue.fields.issuetype?.name
+  const templates = useQuery(templatesQuery)
+  const [open, setOpen] = useState(false)
+  const fields = useQuery({
+    queryKey: ["jira", "fields"],
+    queryFn: ({ signal }) =>
+      api<FieldDef[]>("/jira/fields", "GET", undefined, signal),
+    enabled: open,
+  })
+  const propertyFields = layout(templates.data, issueType)
+  return (
+    <Card>
+      <CardHeader>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <CardTitle>Properties</CardTitle>
+          <Sheet open={open} onOpenChange={setOpen}>
+            <SheetTrigger asChild>
+              <Button variant="outline" size="sm">
+                <SlidersHorizontal data-icon="inline-start" />
+                Customize
+              </Button>
+            </SheetTrigger>
+            <SheetContent className="overflow-y-auto sm:max-w-md">
+              <SheetHeader>
+                <SheetTitle>Customize properties</SheetTitle>
+                <SheetDescription>
+                  Choose and reorder fields for a default or issue-type
+                  template.
+                </SheetDescription>
+              </SheetHeader>
+              <div className="px-4 pb-5">
+                {fields.isError && <Failure error={fields.error} />}
+                {(fields.isPending || templates.isPending) && (
+                  <LoadingRows count={4} />
+                )}
+                {fields.data && templates.data && (
+                  <TemplateEditor
+                    initial={issueType}
+                    issueTypes={[]}
+                    templates={templates.data}
+                    fields={fields.data}
+                    onSave={() => setOpen(false)}
+                  />
+                )}
+              </div>
+            </SheetContent>
+          </Sheet>
+        </div>
+        <CardDescription>
+          {templates.data && issueType && templates.data.byIssueType[issueType]
+            ? `${issueType} template`
+            : "Default template"}
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-3">
+        {templates.isPending && <LoadingRows count={5} />}
+        {templates.isError && <Failure error={templates.error} />}
+        {templates.data && !propertyFields.length && (
+          <Nothing title="No properties selected" />
+        )}
+        {templates.data &&
+          propertyFields.map((id, index) => {
+            const meta = detail.editmeta.fields?.[id]
+            return (
+              <div className="flex min-w-0 flex-col gap-3" key={id}>
+                {index > 0 && <Separator />}
+                {id === "status" ? (
+                  <div className="flex flex-col items-start gap-1">
+                    <span className="text-xs font-medium text-muted-foreground">
+                      Status
+                    </span>
+                    <StatusMenu
+                      issue={issue}
+                      transitions={detail.transitions.transitions}
+                    />
+                  </div>
+                ) : (
+                  <PropertyEditor
+                    field={id}
+                    issue={issue}
+                    meta={meta}
+                    name={meta?.name ?? issue.names?.[id] ?? fallbackName(id)}
+                  />
+                )}
+              </div>
+            )
+          })}
+      </CardContent>
+    </Card>
+  )
+}

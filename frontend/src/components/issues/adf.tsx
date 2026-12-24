@@ -1,0 +1,326 @@
+import { Fragment, type ReactNode } from "react"
+import { Badge } from "@/components/ui/badge"
+import { Separator } from "@/components/ui/separator"
+import { Table, TableBody, TableCell, TableRow } from "@/components/ui/table"
+import { attachmentPath } from "@/lib/api"
+import type { Attachment, Node } from "@/lib/types"
+
+const attr = (node: Node, key: string) => String(node.attrs?.[key] ?? "")
+function safeURL(url: string) {
+  try {
+    const target = new URL(url)
+    return ["https:", "http:", "mailto:"].includes(target.protocol)
+      ? target.href
+      : undefined
+  } catch {
+    return undefined
+  }
+}
+
+function render(
+  node: Node,
+  attachments: Attachment[],
+  mediaIds: Record<string, string>
+): ReactNode {
+  const content = node.content?.map((child, index) => (
+    <Fragment key={index}>{render(child, attachments, mediaIds)}</Fragment>
+  ))
+  switch (node.type) {
+    case "doc":
+      return content
+    case "text": {
+      return (node.marks ?? []).reduceRight<ReactNode>((text, mark) => {
+        switch (mark.type) {
+          case "strong":
+            return <strong>{text}</strong>
+          case "em":
+            return <em>{text}</em>
+          case "underline":
+            return <u>{text}</u>
+          case "strike":
+            return <s>{text}</s>
+          case "code":
+            return <code>{text}</code>
+          case "subsup":
+            return attr(mark, "type") === "sub" ? (
+              <sub>{text}</sub>
+            ) : (
+              <sup>{text}</sup>
+            )
+          case "link": {
+            const href = safeURL(attr(mark, "href"))
+            return href ? (
+              <a href={href} target="_blank" rel="noreferrer">
+                {text}
+              </a>
+            ) : (
+              text
+            )
+          }
+          default:
+            return text
+        }
+      }, node.text)
+    }
+    case "heading": {
+      const level = Math.min(6, Math.max(1, Number(node.attrs?.level) || 2))
+      const Heading = `h${level}` as "h1" | "h2" | "h3" | "h4" | "h5" | "h6"
+      return <Heading>{content}</Heading>
+    }
+    case "paragraph":
+      return <p>{content}</p>
+    case "bulletList":
+      return <ul>{content}</ul>
+    case "orderedList":
+      return <ol start={Number(node.attrs?.order) || 1}>{content}</ol>
+    case "listItem":
+      return <li>{content}</li>
+    case "blockquote":
+      return <blockquote>{content}</blockquote>
+    case "hardBreak":
+      return <br />
+    case "rule":
+      return <Separator />
+    case "codeBlock":
+      return (
+        <pre>
+          <code>{node.content?.map((child) => child.text).join("")}</code>
+        </pre>
+      )
+    case "table":
+      return (
+        <div className="overflow-auto rounded-lg border">
+          <Table>
+            <TableBody>{content}</TableBody>
+          </Table>
+        </div>
+      )
+    case "tableRow":
+      return <TableRow>{content}</TableRow>
+    case "tableCell":
+      return (
+        <TableCell
+          className="whitespace-normal"
+          colSpan={Number(node.attrs?.colspan) || undefined}
+          rowSpan={Number(node.attrs?.rowspan) || undefined}
+        >
+          {content}
+        </TableCell>
+      )
+    case "tableHeader":
+      return (
+        <TableCell
+          className="bg-muted font-semibold whitespace-normal"
+          colSpan={Number(node.attrs?.colspan) || undefined}
+          rowSpan={Number(node.attrs?.rowspan) || undefined}
+        >
+          {content}
+        </TableCell>
+      )
+    case "mention":
+    case "status":
+      return (
+        <Badge variant="secondary">
+          {attr(node, "text") || attr(node, "id")}
+        </Badge>
+      )
+    case "emoji":
+      return attr(node, "text") || attr(node, "shortName")
+    case "date": {
+      const date = new Date(Number(node.attrs?.timestamp))
+      return Number.isNaN(date.getTime()) ? null : date.toLocaleDateString()
+    }
+    case "inlineCard":
+    case "blockCard":
+    case "embedCard": {
+      const href = safeURL(attr(node, "url"))
+      return href ? (
+        <a href={href} target="_blank" rel="noreferrer">
+          {href}
+        </a>
+      ) : null
+    }
+    case "media":
+    case "mediaInline": {
+      const id = attr(node, "id")
+      const alt = attr(node, "alt")
+      const attachment = attachments.find(
+        (item) =>
+          item.id === (mediaIds[id] ?? id) || (alt && item.filename === alt)
+      )
+      if (attachment?.mimeType.startsWith("image/"))
+        return (
+          <a
+            href={attachmentPath(attachment.id)}
+            target="_blank"
+            rel="noreferrer"
+          >
+            <img
+              loading="lazy"
+              className="max-h-80 max-w-full object-contain"
+              src={attachmentPath(attachment.id, "?thumbnail=true")}
+              alt={attachment.filename}
+            />
+          </a>
+        )
+      if (attachment)
+        return (
+          <a
+            href={attachmentPath(attachment.id, "?download=true")}
+            download={attachment.filename}
+          >
+            {attachment.filename}
+          </a>
+        )
+      const href =
+        attr(node, "type") === "external" && safeURL(attr(node, "url"))
+      return href ? (
+        <a href={href} target="_blank" rel="noreferrer">
+          {alt || "Media attachment"}
+        </a>
+      ) : (
+        <Badge variant="outline">{alt || "Media attachment"}</Badge>
+      )
+    }
+    case "panel":
+      return <blockquote>{content}</blockquote>
+    default:
+      return content ?? null
+  }
+}
+
+export function ADF({
+  document,
+  attachments = [],
+  mediaIds = {},
+}: {
+  document?: Node | null
+  attachments?: Attachment[]
+  mediaIds?: Record<string, string>
+}) {
+  if (!document?.content?.length)
+    return <p className="text-sm text-muted-foreground">No description.</p>
+  return <div className="adf">{render(document, attachments, mediaIds)}</div>
+}
+
+export function toMarkdown(node?: Node | null): string {
+  if (!node) return ""
+  const join = (separator = "") =>
+    (node.content ?? []).map(toMarkdown).join(separator)
+  switch (node.type) {
+    case "doc":
+      return join("\n\n")
+    case "text": {
+      const raw = node.text ?? ""
+      const code = node.marks?.some((mark) => mark.type === "code")
+      const escaped = code ? raw : raw.replace(/[\\`*_~[\]<>#]/g, "\\$&")
+      return (node.marks ?? []).reduceRight((text, mark) => {
+        switch (mark.type) {
+          case "strong":
+            return `**${text}**`
+          case "em":
+            return `*${text}*`
+          case "strike":
+            return `~~${text}~~`
+          case "code": {
+            const fence = "`".repeat(
+              Math.max(
+                0,
+                ...(text.match(/`+/g) ?? []).map((run) => run.length)
+              ) + 1
+            )
+            return `${fence} ${text} ${fence}`
+          }
+          case "link":
+            return `[${text}](<${attr(mark, "href")}>)`
+          default:
+            return text
+        }
+      }, escaped)
+    }
+    case "heading":
+      return (
+        "#".repeat(Math.min(6, Math.max(1, Number(node.attrs?.level) || 1))) +
+        " " +
+        join()
+      )
+    case "hardBreak":
+      return "  \n"
+    case "rule":
+      return "---"
+    case "codeBlock": {
+      const code = node.content?.map((child) => child.text).join("") ?? ""
+      const fence = "`".repeat(
+        Math.max(2, ...(code.match(/`+/g) ?? []).map((run) => run.length)) + 1
+      )
+      return `${fence}${attr(node, "language")}\n${code}\n${fence}`
+    }
+    case "blockquote":
+      return "> " + join("\n\n").replaceAll("\n", "\n> ")
+    case "bulletList":
+    case "orderedList":
+      return (node.content ?? [])
+        .map((item, index) => {
+          const prefix =
+            node.type === "bulletList"
+              ? "- "
+              : `${(Number(node.attrs?.order) || 1) + index}. `
+          return (
+            prefix +
+            toMarkdown(item).replaceAll("\n", "\n" + " ".repeat(prefix.length))
+          )
+        })
+        .join("\n")
+    case "listItem":
+      return join("\n")
+    case "table": {
+      const [first, ...rest] = node.content ?? []
+      return first
+        ? [
+            toMarkdown(first),
+            "| " + "--- | ".repeat(first.content?.length ?? 0),
+            ...rest.map(toMarkdown),
+          ].join("\n")
+        : ""
+    }
+    case "tableRow":
+      return "| " + join(" | ") + " |"
+    case "tableCell":
+    case "tableHeader":
+      return join(" ").replaceAll("|", "\\|")
+    case "mention":
+    case "emoji":
+    case "status":
+      return attr(node, "text") || attr(node, "shortName")
+    case "inlineCard":
+    case "blockCard":
+    case "embedCard":
+      return `<${attr(node, "url")}>`
+    case "media":
+    case "mediaInline":
+      return attr(node, "alt")
+    default:
+      return join()
+  }
+}
+
+export function plainText(node?: Node): string {
+  if (!node) return ""
+  if (node.type === "text") return node.text ?? ""
+  if (node.type === "mention") return attr(node, "text")
+  return (node.content ?? [])
+    .map(plainText)
+    .join(
+      [
+        "doc",
+        "table",
+        "tableRow",
+        "bulletList",
+        "orderedList",
+        "listItem",
+        "blockquote",
+      ].includes(node.type)
+        ? " "
+        : ""
+    )
+}
