@@ -27,6 +27,25 @@ type Node struct {
 	Content []Node         `json:"content,omitempty"`
 }
 
+// HasCommentContent ignores empty containers and whitespace.
+func (n Node) HasCommentContent() bool {
+	switch n.Type {
+	case "text":
+		return strings.TrimSpace(n.Text) != ""
+	case "media", "mediaInline":
+		id, _ := n.Attrs["id"].(string)
+		url, _ := n.Attrs["url"].(string)
+		return strings.TrimSpace(id) != "" || (n.Attrs["type"] == "external" && strings.TrimSpace(url) != "")
+	case "mention", "emoji", "status":
+		return len(n.Attrs) > 0
+	case "inlineCard", "blockCard", "embedCard", "date":
+		return len(n.Attrs) > 0
+	case "rule":
+		return true
+	}
+	return slices.ContainsFunc(n.Content, Node.HasCommentContent)
+}
+
 var markdown = goldmark.New(goldmark.WithExtensions(extension.Table, extension.Strikethrough, extension.Linkify))
 
 func MarkdownToADF(input string) Node {

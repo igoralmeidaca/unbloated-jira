@@ -1,3 +1,5 @@
+import { Download } from "lucide-react"
+import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 import { Lightbox, previewable } from "./lightbox"
 import { useState } from "react"
@@ -18,6 +20,20 @@ function safeURL(url: string) {
   } catch {
     return undefined
   }
+}
+
+export function mediaAttachment(
+  node: Node,
+  attachments: Attachment[],
+  mediaIds: Record<string, string>
+) {
+  const id = attr(node, "id")
+  const alt = attr(node, "alt")
+  return (
+    attachments.find(
+      (item) => item.mediaId === id || String(item.id) === (mediaIds[id] ?? id)
+    ) ?? (alt ? attachments.find((item) => item.filename === alt) : undefined)
+  )
 }
 
 function render(
@@ -148,37 +164,54 @@ function render(
     }
     case "media":
     case "mediaInline": {
-      const id = attr(node, "id")
+      const inline = node.type === "mediaInline"
       const alt = attr(node, "alt")
-      const attachment = attachments.find(
-        (item) =>
-          item.id === (mediaIds[id] ?? id) || (alt && item.filename === alt)
-      )
-      if (attachment && previewable(attachment.mimeType))
+      const attachment = mediaAttachment(node, attachments, mediaIds)
+      if (attachment && previewable(attachment.mimeType)) {
+        const thumbnail = attachmentPath(attachment.id, "?thumbnail=true")
         return (
           <Button
             type="button"
             variant="ghost"
-            className="h-auto p-0"
+            className={cn(
+              "h-auto max-w-full p-0 whitespace-normal",
+              inline && "inline-flex align-middle"
+            )}
             aria-label={`Preview ${attachment.filename}`}
             onClick={() => onPreview(attachment)}
           >
             <img
               loading="lazy"
-              className="max-h-80 max-w-full rounded-lg object-contain"
-              src={attachmentPath(attachment.id, "?thumbnail=true")}
+              className={cn(
+                "max-h-80 max-w-full rounded-lg object-contain",
+                inline && "max-h-28"
+              )}
+              src={thumbnail}
               alt={attachment.filename}
+              onError={({ currentTarget }) => {
+                if (currentTarget.getAttribute("src") === thumbnail)
+                  currentTarget.src = attachmentPath(attachment.id)
+              }}
             />
           </Button>
         )
+      }
       if (attachment)
         return (
-          <a
-            href={attachmentPath(attachment.id, "?download=true")}
-            download={attachment.filename}
+          <Button
+            asChild
+            size="sm"
+            variant="outline"
+            className={cn("max-w-full", inline && "align-middle")}
           >
-            {attachment.filename}
-          </a>
+            <a
+              href={attachmentPath(attachment.id, "?download=true")}
+              download={attachment.filename}
+            >
+              <Download data-icon="inline-start" />
+              <span className="truncate">{attachment.filename}</span>
+            </a>
+          </Button>
         )
       const href =
         attr(node, "type") === "external" && safeURL(attr(node, "url"))
@@ -190,6 +223,10 @@ function render(
         <Badge variant="outline">{alt || "Media attachment"}</Badge>
       )
     }
+    case "mediaGroup":
+      return <div className="flex flex-wrap items-start gap-2">{content}</div>
+    case "mediaSingle":
+      return <div>{content}</div>
     case "panel":
       return <blockquote>{content}</blockquote>
     default:
@@ -327,25 +364,4 @@ export function toMarkdown(
     default:
       return join()
   }
-}
-
-export function plainText(node?: Node): string {
-  if (!node) return ""
-  if (node.type === "text") return node.text ?? ""
-  if (node.type === "mention") return attr(node, "text")
-  return (node.content ?? [])
-    .map(plainText)
-    .join(
-      [
-        "doc",
-        "table",
-        "tableRow",
-        "bulletList",
-        "orderedList",
-        "listItem",
-        "blockquote",
-      ].includes(node.type)
-        ? " "
-        : ""
-    )
 }

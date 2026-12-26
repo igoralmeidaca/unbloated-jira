@@ -291,19 +291,26 @@ func (s server) writeComment(c *gin.Context) {
 	if !body(c, &req) {
 		return
 	}
-	if (strings.TrimSpace(req.Markdown) == "" && req.Body == nil) || (req.Body != nil && (req.Body.Type != "doc" || req.Body.Version != 1 || (req.Markdown != "" || len(req.Mentions) > 0))) {
+	var doc jira.Node
+	var err error
+	if req.Body != nil {
+		doc = *req.Body
+		if doc.Type != "doc" || doc.Version != 1 || req.Markdown != "" || len(req.Mentions) > 0 {
+			problem(c, 400, "Provide one ADF v1 comment body")
+			return
+		}
+	} else {
+		doc, err = jira.CommentADF(req.Markdown, req.Mentions)
+		if err != nil {
+			problem(c, 400, err.Error())
+			return
+		}
+	}
+	if !doc.HasCommentContent() {
 		problem(c, 400, "Enter a comment")
 		return
 	}
 	client, ctx := cloud(c), c.Request.Context()
-	doc, err := jira.CommentADF(req.Markdown, req.Mentions)
-	if err != nil {
-		problem(c, 400, err.Error())
-		return
-	}
-	if req.Body != nil {
-		doc = *req.Body
-	}
 	id := c.Param("id")
 	if id != "" && !idPattern.MatchString(id) {
 		problem(c, 400, "Invalid comment ID")
@@ -312,27 +319,16 @@ func (s server) writeComment(c *gin.Context) {
 	if id != "" && !s.ownsComment(c, key, id) {
 		return
 	}
-	if req.ReplyTo != "" {
-		if id != "" || req.Body != nil || !idPattern.MatchString(req.ReplyTo) {
-			problem(c, 400, "Invalid parent comment")
-			return
-		}
-		raw, err := client.Comment(ctx, key, req.ReplyTo, http.MethodGet, nil)
-		if err != nil {
-			failure(c, err)
-			return
-		}
-		var parent struct {
-			Body   jira.Node
-			Author struct{ DisplayName string }
-		}
-		if err = json.Unmarshal(raw, &parent); err != nil {
-			failure(c, err)
-			return
-		}
-		doc = jira.QuoteReply(doc, parent.Author.DisplayName, parent.Body.PlainText())
+	if req.ReplyTo != "" && (id != "" || !idPattern.MatchString(req.ReplyTo)) {
+		problem(c, 400, "Invalid parent comment")
+		return
 	}
-	data, err := client.Comment(ctx, key, id, c.Request.Method, &doc)
+	var data json.RawMessage
+	if req.ReplyTo != "" {
+		data, err = client.ReplyComment(ctx, key, req.ReplyTo, doc)
+	} else {
+		data, err = client.Comment(ctx, key, id, c.Request.Method, &doc, "")
+	}
 	status := 200
 	if id == "" {
 		status = 201
@@ -352,7 +348,7 @@ func (s server) deleteComment(c *gin.Context) {
 	if !s.ownsComment(c, key, id) {
 		return
 	}
-	_, err := cloud(c).Comment(c.Request.Context(), key, id, http.MethodDelete, nil)
+	_, err := cloud(c).Comment(c.Request.Context(), key, id, http.MethodDelete, nil, "")
 	result(c, 204, nil, err)
 }
 func (s server) ownsComment(c *gin.Context, key, id string) bool {
@@ -370,7 +366,7 @@ func (s server) ownsComment(c *gin.Context, key, id string) bool {
 		}
 		accountID = profile.AccountID
 	}
-	data, err := client.Comment(ctx, key, id, http.MethodGet, nil)
+	data, err := client.Comment(ctx, key, id, http.MethodGet, nil, "")
 	if err != nil {
 		failure(c, err)
 		return false

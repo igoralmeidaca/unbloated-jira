@@ -128,7 +128,7 @@ func TestJiraCloudRequests(t *testing.T) {
 	if err = c.Transition(ctx, "QA-1", "11", nil); err != nil {
 		t.Fatal(err)
 	}
-	comments, err := c.Comment(ctx, "QA-1", "", http.MethodGet, nil)
+	comments, err := c.Comment(ctx, "QA-1", "", http.MethodGet, nil, "")
 	if err != nil || !strings.Contains(string(comments), "comments") || strings.Contains(string(comments), "items") {
 		t.Fatalf("comments: %s %v", comments, err)
 	}
@@ -137,7 +137,7 @@ func TestJiraCloudRequests(t *testing.T) {
 		t.Fatalf("activity: %s %v", activity, err)
 	}
 	reply := ReplyADF("Reply", "Jira author", "Quoted text")
-	if _, err = c.Comment(ctx, "QA-1", "", http.MethodPost, &reply); err != nil {
+	if _, err = c.Comment(ctx, "QA-1", "", http.MethodPost, &reply, ""); err != nil {
 		t.Fatal(err)
 	}
 	boards, err := Pages[Board](ctx, c, Agile+"/board", nil)

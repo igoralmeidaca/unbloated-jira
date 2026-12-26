@@ -245,6 +245,12 @@
   .adf {
     @apply flex min-w-0 flex-col gap-3 leading-relaxed break-words;
   }
+  .comment-document p.is-empty:first-child::before {
+    @apply pointer-events-none float-left h-0 text-muted-foreground content-[attr(data-placeholder)];
+  }
+  .comment-document .ProseMirror-selectednode {
+    @apply rounded ring-2 ring-ring;
+  }
   .adf :where(h1, h2, h3, h4, h5, h6) {
     @apply font-semibold;
   }

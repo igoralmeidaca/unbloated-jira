@@ -30,12 +30,6 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card"
-import {
-  Field,
-  FieldDescription,
-  FieldGroup,
-  FieldLabel,
-} from "@/components/ui/field"
 import { Separator } from "@/components/ui/separator"
 import { Spinner } from "@/components/ui/spinner"
 import { api, attachmentPath, issuePath } from "@/lib/api"
@@ -47,16 +41,13 @@ import type {
   Issue,
   IssuePage,
   JiraUser,
+  Node,
 } from "@/lib/types"
 import { relativeTime } from "@/lib/utils"
-import { ADF, plainText } from "./adf"
+import { ADF } from "./adf"
 import { StatusBadge } from "./issue-list"
 
-import {
-  editCommentDraft,
-  emptyDraft,
-  MentionTextarea,
-} from "./comment-mentions"
+import { CommentEditor } from "./comment-editor"
 import { Lightbox, previewable } from "./lightbox"
 
 export function Attachments({ attachments }: { attachments: Attachment[] }) {
@@ -247,10 +238,43 @@ function TimelineTime({ date }: { date: string }) {
   )
 }
 
+interface CommentThread {
+  comment: Comment
+  replies: CommentThread[]
+}
+
+function commentThreads(comments: Comment[]) {
+  const oldestFirst = (a: CommentThread, b: CommentThread) =>
+    new Date(a.comment.created).getTime() -
+    new Date(b.comment.created).getTime()
+  const byId = new Map<string, CommentThread>(
+    comments.map((comment) => [String(comment.id), { comment, replies: [] }])
+  )
+  const roots: CommentThread[] = []
+  for (const [id, thread] of byId) {
+    const parent = byId.get(String(thread.comment.parentId))
+    const seen = new Set([id])
+    let ancestor = parent
+    while (ancestor && !seen.has(String(ancestor.comment.id))) {
+      seen.add(String(ancestor.comment.id))
+      ancestor = byId.get(String(ancestor.comment.parentId))
+    }
+    if (parent && !ancestor) parent.replies.push(thread)
+    else roots.push(thread)
+  }
+  for (const thread of byId.values()) thread.replies.sort(oldestFirst)
+  return roots.sort((a, b) => oldestFirst(b, a))
+}
+
+type CommentCommand =
+  | { kind: "new"; body: Node }
+  | { kind: "reply" | "edit"; id: string; body: Node }
+  | { kind: "remove"; id: string }
+
 export function CommentsPanel({
   issueKey,
   currentUser,
-  attachments,
+  attachments = [],
   mediaIds,
 }: {
   issueKey: string
@@ -259,15 +283,22 @@ export function CommentsPanel({
   mediaIds?: Record<string, string>
 }) {
   const [page, setPage] = useState(0)
-  const [draft, setDraft] = useState(emptyDraft)
-  const text = draft.text
-  const [reply, setReply] = useState<Comment>()
-  const [edit, setEdit] = useState<Comment>()
+  const [composer, setComposer] = useState<{
+    kind: "reply" | "edit"
+    id: string
+  }>()
+  const [newComposer, setNewComposer] = useState(0)
   const [remove, setRemove] = useState<Comment>()
+  const [uploads, setUploads] = useState<Attachment[]>([])
+  const [postedReplies, setPostedReplies] = useState<
+    { page: number; comment: Comment }[]
+  >([])
   const client = useQueryClient()
   const path = `${issuePath(issueKey)}/comments`
+  const commentsKey = ["jira", "comments", issueKey]
+  const detailKey = detailQuery(issueKey).queryKey
   const query = useQuery({
-    queryKey: ["jira", "comments", issueKey, page],
+    queryKey: [...commentsKey, page],
     queryFn: ({ signal }) =>
       api<{
         comments: Comment[]
@@ -276,189 +307,220 @@ export function CommentsPanel({
         mediaIds?: Record<string, string>
       }>(`${path}?startAt=${page}`, "GET", undefined, signal),
   })
-  const commentMediaIds = { ...mediaIds, ...query.data?.mediaIds }
-  function reset() {
-    setDraft(emptyDraft)
-    setReply(undefined)
-    setEdit(undefined)
+  const comments = query.data?.comments ?? []
+  const visible = new Map(
+    comments.map((comment) => [String(comment.id), comment])
+  )
+  for (const posted of postedReplies) {
+    if (posted.page === page && !visible.has(String(posted.comment.id))) {
+      visible.set(String(posted.comment.id), posted.comment)
+    }
   }
+  const threads = commentThreads([...visible.values()])
+  const availableAttachments = [
+    ...new Map(
+      [...attachments, ...uploads].map((item) => [String(item.id), item])
+    ).values(),
+  ]
+  const commentMediaIds = { ...mediaIds, ...query.data?.mediaIds }
+
   const mutation = useMutation({
-    mutationFn: (command: {
-      id?: string
-      remove?: boolean
-    }): Promise<Comment | void> =>
-      command.remove
-        ? api<void>(`${path}/${command.id}`, "DELETE")
-        : api<Comment>(
-            command.id ? `${path}/${command.id}` : path,
-            command.id ? "PUT" : "POST",
-            {
-              markdown: text,
-              mentions: draft.mentions.map((mention) => ({
-                ...mention,
-                start: Array.from(text.slice(0, mention.start)).length,
-              })),
-              ...(reply && { replyTo: reply.id }),
-            }
-          ),
-    onSuccess: (_, command) => {
-      if (!command.remove) reset()
-      if (command.remove && query.data?.comments.length === 1 && page > 0)
-        setPage(Math.max(0, page - query.data.maxResults))
-      if (!command.id) setPage(0)
-      return client.invalidateQueries({
-        queryKey: ["jira", "comments", issueKey],
+    mutationFn: (command: CommentCommand): Promise<Comment | void> => {
+      if (command.kind === "remove")
+        return api<void>(`${path}/${command.id}`, "DELETE")
+      if (command.kind === "edit")
+        return api<Comment>(`${path}/${command.id}`, "PUT", {
+          body: command.body,
+        })
+      return api<Comment>(path, "POST", {
+        body: command.body,
+        ...(command.kind === "reply" && { replyTo: command.id }),
       })
+    },
+    onSuccess: (comment, command) => {
+      if (command.kind === "new") {
+        setNewComposer((previous) => previous + 1)
+        setPage(0)
+      }
+      if (command.kind === "reply" || command.kind === "edit")
+        setComposer(undefined)
+      if (command.kind === "reply" && comment?.created && page > 0) {
+        setPostedReplies((previous) => [...previous, { page, comment }])
+      }
+      if (command.kind === "edit" && comment?.created) {
+        setPostedReplies((previous) =>
+          previous.map((entry) =>
+            entry.comment.id === comment.id ? { ...entry, comment } : entry
+          )
+        )
+      }
+      if (command.kind === "remove") {
+        if (composer?.id === command.id) setComposer(undefined)
+        setPostedReplies((previous) =>
+          previous.filter((entry) => entry.comment.id !== command.id)
+        )
+        if (visible.size === 1 && page > 0)
+          setPage(Math.max(0, page - (query.data?.maxResults || 50)))
+      }
+      return Promise.all([
+        client.invalidateQueries({ queryKey: commentsKey }),
+        client.invalidateQueries({ queryKey: detailKey }),
+      ])
     },
     onError: (error) => toast.error(error.message),
   })
   const size = query.data?.maxResults || 50
+  const editorProps = {
+    issueKey,
+    user: currentUser,
+    attachments: availableAttachments,
+    mediaIds: commentMediaIds,
+    saving: mutation.isPending,
+    onUpload: (attachment: Attachment) =>
+      setUploads((previous) => [...previous, attachment]),
+    onUploadFinished: () => {
+      void client.invalidateQueries({ queryKey: detailKey })
+    },
+  }
+
+  function renderThread({ comment, replies }: CommentThread): ReactNode {
+    const id = String(comment.id)
+    const parentId = String(comment.parentId ?? "").trim()
+    const orphaned =
+      parentId !== "" && parentId !== "0" && !visible.has(parentId)
+    const active = composer?.id === id ? composer.kind : undefined
+    const ours =
+      currentUser.accountId &&
+      currentUser.accountId === comment.author?.accountId
+    return (
+      <li key={id} className="flex min-w-0 flex-col gap-3">
+        {active === "edit" ? (
+          <CommentEditor
+            key={`edit-${id}`}
+            {...editorProps}
+            label="Edit comment"
+            action="Save comment"
+            initial={comment.body}
+            onCancel={() => setComposer(undefined)}
+            onSubmit={(body) => mutation.mutate({ kind: "edit", id, body })}
+          />
+        ) : (
+          <article className="flex min-w-0 items-start gap-3">
+            <UserAvatar user={comment.author} size="sm" className="mt-1" />
+            <div className="flex min-w-0 flex-1 flex-col gap-2 rounded-xl border bg-tray px-3 py-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <strong className="min-w-0 truncate text-xs font-medium">
+                  {comment.author?.displayName ?? "Jira user"}
+                </strong>
+                <TimelineTime date={comment.created} />
+                {orphaned && (
+                  <Badge variant="secondary">Reply to earlier comment</Badge>
+                )}
+                <div className="ml-auto flex items-center gap-1">
+                  <Button
+                    variant="ghost"
+                    size="xs"
+                    disabled={mutation.isPending}
+                    onClick={() => setComposer({ kind: "reply", id })}
+                  >
+                    <MessageSquareReply data-icon="inline-start" />
+                    Reply
+                  </Button>
+                  {ours && (
+                    <>
+                      <Button
+                        size="icon-sm"
+                        variant="ghost"
+                        aria-label="Edit comment"
+                        disabled={mutation.isPending}
+                        onClick={() => setComposer({ kind: "edit", id })}
+                      >
+                        <Pencil data-icon="inline-start" />
+                      </Button>
+                      <Button
+                        size="icon-sm"
+                        variant="ghost"
+                        aria-label="Delete comment"
+                        disabled={mutation.isPending}
+                        onClick={() => setRemove(comment)}
+                      >
+                        <Trash2 data-icon="inline-start" />
+                      </Button>
+                    </>
+                  )}
+                </div>
+              </div>
+              <ADF
+                document={comment.body}
+                attachments={availableAttachments}
+                mediaIds={commentMediaIds}
+              />
+            </div>
+          </article>
+        )}
+        {(replies.length > 0 || active === "reply") && (
+          <div className="ml-3 flex min-w-0 flex-col gap-3 border-l pl-3 sm:ml-4 sm:pl-4">
+            {replies.length > 0 && (
+              <ul aria-label="Replies" className="flex flex-col gap-3">
+                {replies.map(renderThread)}
+              </ul>
+            )}
+            {active === "reply" && (
+              <CommentEditor
+                key={`reply-${id}`}
+                {...editorProps}
+                label={`Reply to ${comment.author?.displayName ?? "Jira user"}`}
+                action="Post reply"
+                onCancel={() => setComposer(undefined)}
+                onSubmit={(body) =>
+                  mutation.mutate({ kind: "reply", id, body })
+                }
+              />
+            )}
+          </div>
+        )}
+      </li>
+    )
+  }
+
   return (
     <div className="flex flex-col gap-5">
-      <form
-        className="flex items-start gap-3"
-        onKeyDown={(event) => {
-          if (
-            event.key === "Enter" &&
-            (event.metaKey || event.ctrlKey) &&
-            !event.nativeEvent.isComposing
-          ) {
-            event.preventDefault()
-            event.currentTarget.requestSubmit()
-          }
-        }}
-        onSubmit={(event) => {
-          event.preventDefault()
-          if (text.trim() && !mutation.isPending)
-            mutation.mutate({ id: edit?.id })
-        }}
-      >
-        <UserAvatar user={currentUser} size="sm" className="mt-1" />
-        <FieldGroup className="min-w-0 flex-1 gap-2 rounded-2xl bg-input/50 p-2 focus-within:ring-3 focus-within:ring-ring/30">
-          <Field>
-            <FieldLabel htmlFor="comment-text">
-              {edit
-                ? "Edit comment"
-                : reply
-                  ? `Reply to ${reply.author.displayName}`
-                  : "Add a comment"}
-            </FieldLabel>
-            {reply && (
-              <blockquote className="border-l-2 border-border px-3 text-sm text-muted-foreground">
-                {plainText(reply.body).slice(0, 240)}
-              </blockquote>
-            )}
-            <MentionTextarea
-              key={edit?.id ?? reply?.id ?? "new"}
-              draft={draft}
-              onChange={setDraft}
-            />
-            <FieldDescription>
-              Markdown and @mentions supported. Use ⌘/Ctrl+Enter to post.
-            </FieldDescription>
-          </Field>
-          <Field orientation="horizontal">
-            <Button type="submit" disabled={!text.trim() || mutation.isPending}>
-              {mutation.isPending && <Spinner data-icon="inline-start" />}
-              {edit ? "Save comment" : reply ? "Post reply" : "Post comment"}
-            </Button>
-            {(edit || reply) && (
-              <Button type="button" variant="outline" onClick={reset}>
-                Cancel
-              </Button>
-            )}
-          </Field>
-        </FieldGroup>
-      </form>
+      <CommentEditor
+        key={newComposer}
+        {...editorProps}
+        label="Add a comment"
+        action="Post comment"
+        onSubmit={(body) => mutation.mutate({ kind: "new", body })}
+      />
       {query.isPending && <LoadingRows count={3} />}
       {query.isError && <Failure error={query.error} />}
-      {query.data?.comments.length === 0 && <Nothing title="No comments yet" />}
-      {!!query.data?.comments.length && (
-        <Timeline>
-          {query.data.comments.map((comment) => (
-            <li key={comment.id} className="relative flex gap-3">
-              <UserAvatar
-                user={comment.author}
-                size="sm"
-                className="relative ring-4 ring-card"
-              />
-              <div className="flex min-w-0 flex-1 flex-col gap-2 rounded-2xl rounded-tl-md border bg-tray px-3.5 py-2.5">
-                <div className="flex flex-wrap items-center gap-1">
-                  <strong className="mr-1 min-w-0 truncate text-xs font-medium">
-                    {comment.author?.displayName ?? "Jira user"}
-                  </strong>
-                  <TimelineTime date={comment.created} />
-                  <div className="ml-auto flex items-center gap-1">
-                    <Button
-                      variant="ghost"
-                      size="xs"
-                      onClick={() => {
-                        setEdit(undefined)
-                        setReply(comment)
-                        setDraft(emptyDraft)
-                        requestAnimationFrame(() =>
-                          document.getElementById("comment-text")?.focus()
-                        )
-                      }}
-                    >
-                      <MessageSquareReply data-icon="inline-start" />
-                      Reply
-                    </Button>
-                    {currentUser.accountId &&
-                      currentUser.accountId === comment.author?.accountId && (
-                        <>
-                          <Button
-                            size="icon-sm"
-                            variant="ghost"
-                            aria-label="Edit comment"
-                            onClick={() => {
-                              setReply(undefined)
-                              setEdit(comment)
-                              setDraft(editCommentDraft(comment.body))
-                              requestAnimationFrame(() =>
-                                document.getElementById("comment-text")?.focus()
-                              )
-                            }}
-                          >
-                            <Pencil />
-                          </Button>
-                          <Button
-                            size="icon-sm"
-                            variant="ghost"
-                            aria-label="Delete comment"
-                            onClick={() => setRemove(comment)}
-                          >
-                            <Trash2 />
-                          </Button>
-                        </>
-                      )}
-                  </div>
-                </div>
-                <ADF
-                  document={comment.body}
-                  attachments={attachments}
-                  mediaIds={commentMediaIds}
-                />
-              </div>
-            </li>
-          ))}
-        </Timeline>
+      {query.data && !threads.length && <Nothing title="No comments yet" />}
+      {threads.length > 0 && (
+        <ul aria-label="Comments" className="flex flex-col gap-4">
+          {threads.map(renderThread)}
+        </ul>
       )}
       {query.data && (page > 0 || page + size < query.data.total) && (
         <div className="flex gap-2">
           <Button
             variant="outline"
             size="sm"
-            disabled={!page}
-            onClick={() => setPage(Math.max(0, page - size))}
+            disabled={!page || mutation.isPending}
+            onClick={() => {
+              setComposer(undefined)
+              setPage(Math.max(0, page - size))
+            }}
           >
             Previous
           </Button>
           <Button
             variant="outline"
             size="sm"
-            disabled={page + size >= query.data.total}
-            onClick={() => setPage(page + size)}
+            disabled={page + size >= query.data.total || mutation.isPending}
+            onClick={() => {
+              setComposer(undefined)
+              setPage(page + size)
+            }}
           >
             Next
           </Button>
@@ -479,7 +541,8 @@ export function CommentsPanel({
             <AlertDialogCancel>Cancel</AlertDialogCancel>
             <AlertDialogAction
               onClick={() =>
-                remove && mutation.mutate({ id: remove.id, remove: true })
+                remove &&
+                mutation.mutate({ id: String(remove.id), kind: "remove" })
               }
             >
               Delete comment

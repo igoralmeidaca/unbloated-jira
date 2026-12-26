@@ -32,7 +32,9 @@ export async function api<T>(
 ): Promise<T> {
   const tracing = options?.trace !== false && isTracingEnabled()
   const headers: Record<string, string> = {}
-  if (data !== undefined) headers["Content-Type"] = "application/json"
+  const multipart = data instanceof FormData
+  if (data !== undefined && !multipart)
+    headers["Content-Type"] = "application/json"
   if (tracing) headers[TRACE_REQUEST_HEADER] = "1"
 
   const capturedEpoch = tracing ? currentTraceEpoch() : 0
@@ -46,10 +48,17 @@ export async function api<T>(
       signal,
       credentials: "same-origin",
       headers: Object.keys(headers).length > 0 ? headers : undefined,
-      body: data === undefined ? undefined : JSON.stringify(data),
+      body: multipart
+        ? data
+        : data === undefined
+          ? undefined
+          : JSON.stringify(data),
     })
   } catch (error) {
-    if (tracing && !(error instanceof DOMException && error.name === "AbortError")) {
+    if (
+      tracing &&
+      !(error instanceof DOMException && error.name === "AbortError")
+    ) {
       recordTrace(
         {
           method,

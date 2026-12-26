@@ -206,7 +206,7 @@ func (c *Client) UpdateIssue(ctx context.Context, key string, fields, updates ma
 	}
 	return c.Do(ctx, http.MethodPut, IssuePath(key), payload, nil)
 }
-func (c *Client) Comment(ctx context.Context, key, id, method string, body *Node) (json.RawMessage, error) {
+func (c *Client) Comment(ctx context.Context, key, id, method string, body *Node, parentID string) (json.RawMessage, error) {
 	path := IssuePath(key) + "/comment"
 	if id != "" {
 		path += "/" + url.PathEscape(id)
@@ -216,7 +216,11 @@ func (c *Client) Comment(ctx context.Context, key, id, method string, body *Node
 	}
 	var payload any
 	if body != nil {
-		payload = map[string]any{"body": body}
+		fields := map[string]any{"body": body}
+		if method == http.MethodPost && parentID != "" {
+			fields["parentId"] = parentID
+		}
+		payload = fields
 	}
 	var out json.RawMessage
 	err := c.Do(ctx, method, path, payload, &out)

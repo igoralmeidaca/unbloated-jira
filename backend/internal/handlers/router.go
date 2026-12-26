@@ -79,6 +79,7 @@ func Router(db store.Store, keys *crypto.Keys, cfg config.Config) *gin.Engine {
 	cloud.POST("/issues/:key/transitions", s.transition)
 	cloud.GET("/issues/:key/comments", s.comments)
 	cloud.POST("/issues/:key/comments", s.writeComment)
+	cloud.POST("/issues/:key/attachments", s.uploadAttachments)
 	cloud.PUT("/issues/:key/comments/:id", s.writeComment)
 	cloud.DELETE("/issues/:key/comments/:id", s.deleteComment)
 	cloud.GET("/issues/:key/activity", s.activity)

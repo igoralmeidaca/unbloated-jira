@@ -32,6 +32,7 @@ export interface Attachment {
   filename: string
   mimeType: string
   size: number
+  mediaId?: string
 }
 export interface IssueFields {
   summary: string
@@ -159,6 +160,7 @@ export interface BoardWorkspace extends IssuePage {
 }
 export interface Comment {
   id: string
+  parentId?: string | number | null
   body: Node
   author: JiraUser
   created: string
