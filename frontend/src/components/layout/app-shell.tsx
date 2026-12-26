@@ -13,7 +13,7 @@ import {
   Sun,
 } from "lucide-react"
 import { useTheme } from "next-themes"
-import { useEffect, useState } from "react"
+import { useEffect, useLayoutEffect, useState } from "react"
 import {
   Link,
   Navigate,
@@ -56,8 +56,10 @@ import {
 } from "@/components/ui/sidebar"
 import { Brand, Failure, LoadingRows, UserAvatar } from "@/components/common"
 import { CommandSearch } from "./command-search"
+import { RequestSpansMenu } from "./request-spans"
 import { filtersQuery, viewerQuery } from "@/hooks/use-data"
 import { api } from "@/lib/api"
+import { syncTraceRoute } from "@/lib/trace"
 import type { Viewer } from "@/lib/types"
 
 const navigation = [
@@ -249,6 +251,7 @@ function TopHeader({ viewer }: { viewer: Viewer }) {
             </kbd>
           </Button>
         )}
+        <RequestSpansMenu />
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button variant="ghost" size="icon-sm" aria-label="Change theme">
@@ -283,6 +286,9 @@ function TopHeader({ viewer }: { viewer: Viewer }) {
 export function AppShell() {
   const viewer = useQuery(viewerQuery)
   const location = useLocation()
+  useLayoutEffect(() => {
+    syncTraceRoute(location.pathname)
+  }, [location.pathname])
   if (viewer.isPending)
     return (
       <main className="mx-auto max-w-3xl pt-12">

@@ -17,17 +17,30 @@ import (
 	"github.com/gin-gonic/gin"
 	"unbloated-jira/internal/jira"
 	"unbloated-jira/internal/store"
+	"unbloated-jira/internal/trace"
 )
 
 var idPattern = regexp.MustCompile(`^[1-9][0-9]*$`)
 
 func (s server) memo(c *gin.Context, key string, load func() (json.RawMessage, error)) (json.RawMessage, error) {
-	return s.memoUser(user(c), key, load)
+	return s.memoUser(c.Request.Context(), user(c), key, load)
 }
 
-func (s server) memoUser(u store.User, key string, load func() (json.RawMessage, error)) (json.RawMessage, error) {
+func (s server) memoUser(ctx context.Context, u store.User, key string, load func() (json.RawMessage, error)) (json.RawMessage, error) {
 	signature := sha256.Sum256(u.Credentials)
-	return s.cache.Get(u.ID, fmt.Sprintf("%x:%s", signature, key), load)
+	cacheKey := fmt.Sprintf("%x:%s", signature, key)
+	rec := trace.FromContext(ctx)
+	if rec == nil {
+		return s.cache.Get(u.ID, cacheKey, load)
+	}
+	started := time.Now()
+	data, hit, err := s.cache.GetWithStatus(u.ID, cacheKey, load)
+	label := key
+	if path, _, ok := strings.Cut(label, "?"); ok {
+		label = path
+	}
+	rec.RecordCache("Cache · "+label, started, hit, err)
+	return data, err
 }
 func (s server) cached(c *gin.Context, client *jira.Client, key, path string) (json.RawMessage, error) {
 	return s.memo(c, key, func() (json.RawMessage, error) { return client.Raw(c.Request.Context(), path) })

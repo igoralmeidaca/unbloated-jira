@@ -1,3 +1,12 @@
+import {
+  TRACE_REQUEST_HEADER,
+  TRACE_RESPONSE_HEADER,
+  currentTraceEpoch,
+  isTracingEnabled,
+  parseBackendTrace,
+  recordTrace,
+} from "@/lib/trace"
+
 export class APIError extends Error {
   status: number
   constructor(status: number, message: string) {
@@ -6,30 +15,121 @@ export class APIError extends Error {
   }
 }
 
+function roundMs(value: number) {
+  return Math.max(0, Math.round(value * 100) / 100)
+}
+
 export async function api<T>(
   path: string,
   method = "GET",
   data?: unknown,
   signal?: AbortSignal
 ): Promise<T> {
-  const res = await fetch(`/api${path}`, {
-    method,
-    signal,
-    credentials: "same-origin",
-    headers:
-      data === undefined ? undefined : { "Content-Type": "application/json" },
-    body: data === undefined ? undefined : JSON.stringify(data),
-  })
+  const tracing = isTracingEnabled()
+  const headers: Record<string, string> = {}
+  if (data !== undefined) headers["Content-Type"] = "application/json"
+  if (tracing) headers[TRACE_REQUEST_HEADER] = "1"
+
+  const capturedEpoch = tracing ? currentTraceEpoch() : 0
+  const startedAt = tracing ? performance.now() : 0
+  const displayPath = `/api${path.split("?")[0]}`
+
+  let res: Response
+  try {
+    res = await fetch(`/api${path}`, {
+      method,
+      signal,
+      credentials: "same-origin",
+      headers: Object.keys(headers).length > 0 ? headers : undefined,
+      body: data === undefined ? undefined : JSON.stringify(data),
+    })
+  } catch (error) {
+    if (tracing && !(error instanceof DOMException && error.name === "AbortError")) {
+      recordTrace(
+        {
+          method,
+          path: displayPath,
+          status: 0,
+          ok: false,
+          startedAt,
+          durationMs: roundMs(performance.now() - startedAt),
+          spans: [],
+          error: error instanceof Error ? error.message : "Network error",
+        },
+        capturedEpoch
+      )
+    }
+    throw error
+  }
+
+  const backend = tracing
+    ? parseBackendTrace(res.headers.get(TRACE_RESPONSE_HEADER))
+    : null
+
   if (!res.ok) {
     const error = (await res.json().catch(() => null)) as {
       error?: string
     } | null
-    throw new APIError(
-      res.status,
-      error?.error ?? `Request failed (${res.status})`
+    const message = error?.error ?? `Request failed (${res.status})`
+    if (tracing) {
+      recordTrace(
+        {
+          method,
+          path: displayPath,
+          status: res.status,
+          ok: false,
+          startedAt,
+          durationMs: roundMs(performance.now() - startedAt),
+          backendMs: backend?.durationMs,
+          spans: backend?.spans ?? [],
+          error: message,
+        },
+        capturedEpoch
+      )
+    }
+    throw new APIError(res.status, message)
+  }
+
+  if (res.status === 204) {
+    if (tracing) {
+      recordTrace(
+        {
+          method,
+          path: displayPath,
+          status: 204,
+          ok: true,
+          startedAt,
+          durationMs: roundMs(performance.now() - startedAt),
+          backendMs: backend?.durationMs,
+          parseMs: 0,
+          spans: backend?.spans ?? [],
+        },
+        capturedEpoch
+      )
+    }
+    return undefined as T
+  }
+
+  const parseStart = tracing ? performance.now() : 0
+  const payload = (await res.json()) as T
+  if (tracing) {
+    const finishedAt = performance.now()
+    recordTrace(
+      {
+        method,
+        path: displayPath,
+        status: res.status,
+        ok: true,
+        startedAt,
+        durationMs: roundMs(finishedAt - startedAt),
+        backendMs: backend?.durationMs,
+        parseMs: roundMs(finishedAt - parseStart),
+        spans: backend?.spans ?? [],
+      },
+      capturedEpoch
     )
   }
-  return res.status === 204 ? (undefined as T) : res.json()
+  return payload
 }
 
 export const issuePath = (key: string) =>

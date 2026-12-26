@@ -22,6 +22,11 @@ type Cache struct {
 func New(ttl time.Duration) *Cache { return &Cache{users: make(map[string]*scope), ttl: ttl} }
 
 func (c *Cache) Get(user, key string, load func() (json.RawMessage, error)) (json.RawMessage, error) {
+	value, _, err := c.GetWithStatus(user, key, load)
+	return value, err
+}
+
+func (c *Cache) GetWithStatus(user, key string, load func() (json.RawMessage, error)) (json.RawMessage, bool, error) {
 	c.mu.Lock()
 	now := time.Now()
 	for id, group := range c.users {
@@ -41,7 +46,7 @@ func (c *Cache) Get(user, key string, load func() (json.RawMessage, error)) (jso
 	}
 	if v, ok := group.entries[key]; ok {
 		c.mu.Unlock()
-		return v.value, nil
+		return v.value, true, nil
 	}
 	c.mu.Unlock()
 	value, err := load()
@@ -52,7 +57,7 @@ func (c *Cache) Get(user, key string, load func() (json.RawMessage, error)) (jso
 		}
 		c.mu.Unlock()
 	}
-	return value, err
+	return value, false, err
 }
 
 func (c *Cache) Clear(user string) { c.mu.Lock(); defer c.mu.Unlock(); delete(c.users, user) }

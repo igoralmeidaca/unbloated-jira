@@ -17,6 +17,7 @@ import (
 	"unbloated-jira/internal/crypto"
 	"unbloated-jira/internal/jira"
 	"unbloated-jira/internal/store"
+	"unbloated-jira/internal/trace"
 )
 
 type server struct {
@@ -37,7 +38,7 @@ func Router(db store.Store, keys *crypto.Keys, cfg config.Config) *gin.Engine {
 		c.Header("Cache-Control", "private, no-store")
 		c.Header("X-Content-Type-Options", "nosniff")
 		c.Next()
-	})
+	}, traceMiddleware())
 	api.GET("/health", func(c *gin.Context) { c.JSON(200, gin.H{"status": "ok"}) })
 	api.POST("/auth/register", s.register)
 	api.POST("/auth/login", s.login)
@@ -99,7 +100,8 @@ func originGuard(origins []string) gin.HandlerFunc {
 				c.Header("Access-Control-Allow-Origin", origin)
 				c.Header("Access-Control-Allow-Credentials", "true")
 				c.Header("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS")
-				c.Header("Access-Control-Allow-Headers", "Content-Type, Range")
+				c.Header("Access-Control-Allow-Headers", "Content-Type, Range, "+trace.RequestHeader)
+				c.Header("Access-Control-Expose-Headers", trace.ResponseHeader)
 			} else if c.Request.Method != http.MethodGet && c.Request.Method != http.MethodHead {
 				problem(c, 403, "Request origin is not allowed")
 				return
@@ -195,4 +197,50 @@ func result(c *gin.Context, status int, value any, err error) {
 		return
 	}
 	c.JSON(status, value)
+}
+
+func traceMiddleware() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		if c.GetHeader(trace.RequestHeader) != "1" {
+			c.Next()
+			return
+		}
+		ctx, rec := trace.WithRecorder(c.Request.Context())
+		c.Request = c.Request.WithContext(ctx)
+		tw := &traceResponseWriter{ResponseWriter: c.Writer, rec: rec}
+		c.Writer = tw
+		c.Next()
+		tw.flushTrace()
+	}
+}
+
+type traceResponseWriter struct {
+	gin.ResponseWriter
+	rec     *trace.Recorder
+	flushed bool
+}
+
+func (w *traceResponseWriter) flushTrace() {
+	if w.flushed {
+		return
+	}
+	w.flushed = true
+	if encoded := w.rec.Encode(); encoded != "" {
+		w.ResponseWriter.Header().Set(trace.ResponseHeader, encoded)
+	}
+}
+
+func (w *traceResponseWriter) WriteHeaderNow() {
+	w.flushTrace()
+	w.ResponseWriter.WriteHeaderNow()
+}
+
+func (w *traceResponseWriter) Write(data []byte) (int, error) {
+	w.flushTrace()
+	return w.ResponseWriter.Write(data)
+}
+
+func (w *traceResponseWriter) WriteString(s string) (int, error) {
+	w.flushTrace()
+	return w.ResponseWriter.WriteString(s)
 }

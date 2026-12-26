@@ -37,6 +37,7 @@ import {
 } from "@/components/ui/card"
 import {
   Field,
+  FieldContent,
   FieldDescription,
   FieldGroup,
   FieldLabel,
@@ -44,6 +45,7 @@ import {
 import { Input } from "@/components/ui/input"
 import { Separator } from "@/components/ui/separator"
 import { Spinner } from "@/components/ui/spinner"
+import { Switch } from "@/components/ui/switch"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import {
@@ -53,6 +55,7 @@ import {
   viewerQuery,
 } from "@/hooks/use-data"
 import { api } from "@/lib/api"
+import { useRequestSpans } from "@/lib/trace"
 import type { FieldDef, JiraUser, Viewer } from "@/lib/types"
 
 const tabs = [
@@ -584,29 +587,61 @@ function TemplateSettings({ configured }: { configured: boolean }) {
 }
 function Appearance() {
   const { theme, setTheme } = useTheme()
+  const { enabled, setEnabled } = useRequestSpans()
   return (
-    <Card className="max-w-xl">
-      <CardHeader>
-        <CardTitle>Appearance</CardTitle>
-        <CardDescription>
-          Choose the color theme for this browser.
-        </CardDescription>
-      </CardHeader>
-      <CardContent>
-        <ToggleGroup
-          type="single"
-          variant="outline"
-          spacing={0}
-          value={theme ?? "system"}
-          aria-label="Theme"
-          onValueChange={(value) => value && setTheme(value)}
-        >
-          <ToggleGroupItem value="light">Light</ToggleGroupItem>
-          <ToggleGroupItem value="dark">Dark</ToggleGroupItem>
-          <ToggleGroupItem value="system">System</ToggleGroupItem>
-        </ToggleGroup>
-      </CardContent>
-    </Card>
+    <div className="flex max-w-xl flex-col gap-4">
+      <Card>
+        <CardHeader>
+          <CardTitle>Appearance</CardTitle>
+          <CardDescription>
+            Choose the color theme for this browser.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <ToggleGroup
+            type="single"
+            variant="outline"
+            spacing={0}
+            value={theme ?? "system"}
+            aria-label="Theme"
+            onValueChange={(value) => value && setTheme(value)}
+          >
+            <ToggleGroupItem value="light">Light</ToggleGroupItem>
+            <ToggleGroupItem value="dark">Dark</ToggleGroupItem>
+            <ToggleGroupItem value="system">System</ToggleGroupItem>
+          </ToggleGroup>
+        </CardContent>
+      </Card>
+      <Card>
+        <CardHeader>
+          <CardTitle>Request spans</CardTitle>
+          <CardDescription>
+            Inspect API, Jira Cloud, cache, and browser timings for the current
+            page.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <FieldGroup>
+            <Field orientation="horizontal">
+              <FieldContent>
+                <FieldLabel htmlFor="request-spans-toggle">
+                  Enable request tracing
+                </FieldLabel>
+                <FieldDescription>
+                  Shows a timing button in the top bar for this browser and
+                  clears spans automatically when you move to another page.
+                </FieldDescription>
+              </FieldContent>
+              <Switch
+                id="request-spans-toggle"
+                checked={enabled}
+                onCheckedChange={setEnabled}
+              />
+            </Field>
+          </FieldGroup>
+        </CardContent>
+      </Card>
+    </div>
   )
 }
 function Account({ viewer }: { viewer: Viewer }) {

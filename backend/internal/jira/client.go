@@ -13,6 +13,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"unbloated-jira/internal/trace"
 )
 
 const REST = "/rest/api/3"
@@ -50,7 +52,8 @@ func ValidateSite(input string) (string, error) {
 
 func New(credentials Credentials) *Client {
 	return &Client{Credentials: credentials, HTTP: &http.Client{
-		Timeout: 25 * time.Second,
+		Timeout:   25 * time.Second,
+		Transport: trace.Transport(http.DefaultTransport),
 		CheckRedirect: func(req *http.Request, via []*http.Request) error {
 			return http.ErrUseLastResponse
 		},

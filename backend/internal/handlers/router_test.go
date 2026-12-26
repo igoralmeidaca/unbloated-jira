@@ -20,6 +20,7 @@ import (
 	"unbloated-jira/internal/crypto"
 	"unbloated-jira/internal/jira"
 	"unbloated-jira/internal/store"
+	"unbloated-jira/internal/trace"
 )
 
 func TestLocalAccountWorkspaceAndExport(t *testing.T) {
@@ -192,5 +193,44 @@ func TestAvatarCacheEvictsOldAndExpiredEntries(t *testing.T) {
 	element.Value = entry
 	if _, err := cache.get("1", load); err != nil || fetches != avatarEntries+2 {
 		t.Fatalf("expired avatar was not fetched again: %d %v", fetches, err)
+	}
+}
+
+func TestTraceMiddlewareOptInAndHeaderOutput(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	db, err := store.Open(filepath.Join(t.TempDir(), "jira.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	keys, err := crypto.New(bytes.Repeat([]byte{2}, 32))
+	if err != nil {
+		t.Fatal(err)
+	}
+	router := Router(db, keys, config.Config{})
+
+	// Without X-Trace: 1, no X-Trace-Spans header is emitted.
+	req := httptest.NewRequest(http.MethodGet, "/api/health", nil)
+	res := httptest.NewRecorder()
+	router.ServeHTTP(res, req)
+	if res.Code != 200 || res.Header().Get(trace.ResponseHeader) != "" {
+		t.Fatalf("unexpected trace header when disabled: code=%d header=%q", res.Code, res.Header().Get(trace.ResponseHeader))
+	}
+
+	// With X-Trace: 1, X-Trace-Spans header contains valid JSON timing payload.
+	req = httptest.NewRequest(http.MethodGet, "/api/health", nil)
+	req.Header.Set(trace.RequestHeader, "1")
+	res = httptest.NewRecorder()
+	router.ServeHTTP(res, req)
+	raw := res.Header().Get(trace.ResponseHeader)
+	if res.Code != 200 || raw == "" {
+		t.Fatalf("missing trace header when enabled: code=%d header=%q", res.Code, raw)
+	}
+	var payload trace.Payload
+	if err := json.Unmarshal([]byte(raw), &payload); err != nil {
+		t.Fatalf("invalid trace payload %q: %v", raw, err)
+	}
+	if payload.DurationMs < 0 {
+		t.Fatalf("negative duration: %+v", payload)
 	}
 }

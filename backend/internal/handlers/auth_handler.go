@@ -78,7 +78,7 @@ func (s server) profile(ctx context.Context, u store.User) gin.H {
 	if len(profile.AvatarURLs) == 0 && credentials.Token != "" {
 		lookup, cancel := context.WithTimeout(ctx, 2*time.Second)
 		defer cancel()
-		raw, err := s.memoUser(u, "avatar-profile", func() (json.RawMessage, error) {
+		raw, err := s.memoUser(ctx, u, "avatar-profile", func() (json.RawMessage, error) {
 			return jira.New(credentials).Raw(lookup, jira.REST+"/myself")
 		})
 		var current jira.Profile
