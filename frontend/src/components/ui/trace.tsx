@@ -9,7 +9,7 @@ function Trace({ className, ...props }: React.ComponentProps<"div">) {
     <div
       data-slot="trace"
       className={cn(
-        "flex flex-col gap-1 in-data-[slot=trace-collapsible-content]:ml-2.5 in-data-[slot=trace-collapsible-content]:border-l in-data-[slot=trace-collapsible-content]:border-border in-data-[slot=trace-collapsible-content]:pl-3",
+        "flex min-w-0 max-w-full flex-col gap-1 in-data-[slot=trace-collapsible-content]:ml-2.5 in-data-[slot=trace-collapsible-content]:border-l in-data-[slot=trace-collapsible-content]:border-border in-data-[slot=trace-collapsible-content]:pl-3",
         className
       )}
       {...props}
@@ -27,7 +27,7 @@ function TraceLine({
       data-slot="trace-line"
       data-status={status}
       className={cn(
-        "flex min-w-0 items-center gap-2 rounded-lg px-2 py-1.5 text-xs transition-colors",
+        "flex w-full min-w-0 max-w-full items-center gap-2 overflow-hidden rounded-lg px-2 py-1.5 text-xs transition-colors",
         "data-[status=pending]:opacity-60",
         "data-[status=error]:text-destructive",
         "data-[status=running]:animate-pulse",
@@ -88,7 +88,7 @@ function TraceCollapsible({
   return (
     <CollapsiblePrimitive.Root
       data-slot="trace-collapsible"
-      className={cn("flex flex-col", className)}
+      className={cn("flex min-w-0 max-w-full flex-col", className)}
       {...props}
     />
   )
@@ -102,7 +102,7 @@ function TraceCollapsibleTrigger({
     <CollapsiblePrimitive.Trigger
       data-slot="trace-collapsible-trigger"
       className={cn(
-        "group/trace-trigger w-full rounded-lg text-left outline-none hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring",
+        "group/trace-trigger block w-full min-w-0 max-w-full overflow-hidden rounded-lg text-left outline-none hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring",
         className
       )}
       {...props}
@@ -117,7 +117,7 @@ function TraceCollapsibleContent({
   return (
     <CollapsiblePrimitive.Content
       data-slot="trace-collapsible-content"
-      className={cn("pt-0.5 pb-1", className)}
+      className={cn("min-w-0 max-w-full pt-0.5 pb-1", className)}
       {...props}
     />
   )

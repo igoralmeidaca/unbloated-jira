@@ -17,7 +17,6 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from "@/components/ui/empty"
-import { ScrollArea } from "@/components/ui/scroll-area"
 import { Separator } from "@/components/ui/separator"
 import {
   Sheet,
@@ -44,9 +43,10 @@ import {
 } from "@/lib/trace"
 import { cn } from "@/lib/utils"
 
+const BURST_GAP_MS = 500
+
 function formatMs(ms: number): string {
   if (!Number.isFinite(ms) || ms <= 0) return "0 ms"
-  if (ms < 1) return `${ms.toFixed(1)} ms`
   if (ms < 10) return `${ms.toFixed(1)} ms`
   return `${Math.round(ms)} ms`
 }
@@ -95,6 +95,45 @@ function breakdownForRequest(trace: RequestTrace): TraceBreakdown {
   return { jiraMs, goMs, networkMs }
 }
 
+interface TraceBurst {
+  id: string
+  originMs: number
+  wallMs: number
+  slowestId: string
+  traces: RequestTrace[]
+}
+
+function groupIntoBursts(traces: RequestTrace[]): TraceBurst[] {
+  if (traces.length === 0) return []
+  const sorted = [...traces].sort((a, b) => a.startedAt - b.startedAt)
+  const raw: { originMs: number; endMs: number; items: RequestTrace[] }[] = []
+
+  for (const trace of sorted) {
+    const end = trace.startedAt + Math.max(0, trace.durationMs)
+    const current = raw[raw.length - 1]
+    if (current && trace.startedAt <= current.endMs + BURST_GAP_MS) {
+      current.endMs = Math.max(current.endMs, end)
+      current.items.push(trace)
+    } else {
+      raw.push({ originMs: trace.startedAt, endMs: end, items: [trace] })
+    }
+  }
+
+  return raw.map((group, index) => {
+    let slowest = group.items[0]
+    for (const item of group.items) {
+      if (item.durationMs > slowest.durationMs) slowest = item
+    }
+    return {
+      id: `burst-${index}`,
+      originMs: group.originMs,
+      wallMs: Math.max(0, group.endMs - group.originMs),
+      slowestId: group.items.length > 1 ? slowest.id : "",
+      traces: group.items,
+    }
+  })
+}
+
 function SpanBar({
   startMs,
   durationMs,
@@ -121,7 +160,7 @@ function SpanBar({
   }[tone]
 
   return (
-    <div className="relative h-2.5 w-24 shrink-0 overflow-hidden rounded-full bg-track sm:w-32">
+    <div className="relative h-2.5 w-20 shrink-0 overflow-hidden rounded-full bg-track sm:w-28">
       <div
         className={cn("absolute inset-y-0 rounded-full", barTone)}
         style={{ left: `${leftPct}%`, width: `${widthPct}%` }}
@@ -157,7 +196,9 @@ function RequestSpanRow({
           <span className="shrink-0 font-mono text-[11px] font-semibold text-muted-foreground">
             {trace.method}
           </span>
-          <TraceTitle className="font-mono text-xs">{trace.path}</TraceTitle>
+          <TraceTitle className="font-mono text-xs" title={trace.path}>
+            {trace.path}
+          </TraceTitle>
           {!trace.ok && (
             <Badge variant="red">{trace.status || "ERR"}</Badge>
           )}
@@ -197,7 +238,10 @@ function RequestSpanRow({
                 <TraceIcon>
                   {isCache ? <Database /> : <Cloud />}
                 </TraceIcon>
-                <TraceTitle className="font-mono text-[11px] font-normal">
+                <TraceTitle
+                  className="font-mono text-[11px] font-normal"
+                  title={span.name}
+                >
                   {span.name}
                 </TraceTitle>
                 {isCache && span.hit !== undefined && (
@@ -247,7 +291,14 @@ function RequestSpanRow({
             <TraceIcon>
               <Globe />
             </TraceIcon>
-            <TraceTitle className="text-[11px] font-normal text-muted-foreground">
+            <TraceTitle
+              className="text-[11px] font-normal text-muted-foreground"
+              title={
+                trace.parseMs && trace.parseMs >= 0.2
+                  ? `Network & parse (${formatMs(trace.parseMs)} parse)`
+                  : "Network & browser parse"
+              }
+            >
               {trace.parseMs && trace.parseMs >= 0.2
                 ? `Network & parse (${formatMs(trace.parseMs)} parse)`
                 : "Network & browser parse"}
@@ -265,7 +316,10 @@ function RequestSpanRow({
 
           {trace.error && (
             <TraceLine status="error">
-              <TraceTitle className="text-[11px] font-normal">
+              <TraceTitle
+                className="text-[11px] font-normal"
+                title={trace.error}
+              >
                 {trace.error}
               </TraceTitle>
             </TraceLine>
@@ -281,33 +335,25 @@ export function RequestSpansMenu() {
   const [open, setOpen] = useState(false)
 
   const summary = useMemo(() => {
-    if (traces.length === 0) {
+    const bursts = groupIntoBursts(traces)
+    if (bursts.length === 0) {
       return {
-        originMs: 0,
-        wallMs: 0,
-        slowestId: "",
+        bursts,
+        pageLoadMs: 0,
+        activeMs: 0,
         hasError: false,
         jiraPct: 0,
         goPct: 0,
         networkPct: 0,
-        jiraMs: 0,
-        goMs: 0,
-        networkMs: 0,
       }
     }
-    let originMs = Infinity
-    let endMs = 0
-    let slowest = traces[0]
+
     let hasError = false
     let jiraMs = 0
     let goMs = 0
     let networkMs = 0
 
     for (const trace of traces) {
-      if (trace.startedAt < originMs) originMs = trace.startedAt
-      const finish = trace.startedAt + trace.durationMs
-      if (finish > endMs) endMs = finish
-      if (trace.durationMs > slowest.durationMs) slowest = trace
       if (!trace.ok) hasError = true
       const part = breakdownForRequest(trace)
       jiraMs += part.jiraMs
@@ -315,22 +361,20 @@ export function RequestSpansMenu() {
       networkMs += part.networkMs
     }
 
+    const activeMs = bursts.reduce((acc, burst) => acc + burst.wallMs, 0)
     const sum = Math.max(jiraMs + goMs + networkMs, 0.01)
     const jiraPct = Math.round((jiraMs / sum) * 100)
     const goPct = Math.round((goMs / sum) * 100)
     const networkPct = Math.max(0, 100 - jiraPct - goPct)
 
     return {
-      originMs,
-      wallMs: Math.max(0, endMs - originMs),
-      slowestId: traces.length > 1 ? slowest.id : "",
+      bursts,
+      pageLoadMs: bursts[0].wallMs,
+      activeMs,
       hasError,
       jiraPct,
       goPct,
       networkPct,
-      jiraMs,
-      goMs,
-      networkMs,
     }
   }, [traces])
 
@@ -352,14 +396,14 @@ export function RequestSpansMenu() {
             )}
           />
           <span>
-            {traces.length > 0 ? formatMs(summary.wallMs) : "Spans"}
+            {traces.length > 0 ? formatMs(summary.pageLoadMs) : "Spans"}
           </span>
         </Button>
       </SheetTrigger>
 
       <SheetContent
         side="right"
-        className="w-full gap-0 p-0 data-[side=right]:sm:max-w-xl"
+        className="w-full gap-0 p-0 data-[side=right]:sm:max-w-2xl"
       >
         <SheetHeader className="border-b pr-14">
           <div className="flex items-center justify-between gap-2">
@@ -374,10 +418,13 @@ export function RequestSpansMenu() {
               </Button>
             )}
           </div>
-          <SheetDescription className="font-mono text-xs tabular-nums">
+          <SheetDescription className="truncate font-mono text-xs tabular-nums">
             {route} · {traces.length}{" "}
             {traces.length === 1 ? "request" : "requests"}
-            {traces.length > 0 && ` · ${formatMs(summary.wallMs)} wall time`}
+            {traces.length > 0 &&
+              ` · ${formatMs(summary.pageLoadMs)} page load`}
+            {summary.bursts.length > 1 &&
+              ` · ${formatMs(summary.activeMs)} active`}
           </SheetDescription>
         </SheetHeader>
 
@@ -443,39 +490,48 @@ export function RequestSpansMenu() {
               </div>
             </div>
 
-            <div className="flex items-center justify-between px-6 py-2 text-[11px] font-mono tabular-nums text-muted-foreground">
-              <span>Span</span>
-              <div className="flex items-center gap-2">
-                <div className="flex w-24 justify-between sm:w-32">
-                  <span>0 ms</span>
-                  <span>{formatMs(summary.wallMs)}</span>
-                </div>
-                <span className="w-16 text-right">Duration</span>
+            <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto">
+              <div className="flex min-w-0 flex-col gap-4 p-4">
+                {summary.bursts.map((burst, burstIndex) => (
+                  <div key={burst.id} className="flex min-w-0 flex-col gap-2">
+                    {burstIndex > 0 && <Separator />}
+                    <div className="flex min-w-0 items-center justify-between gap-2 px-2 font-mono text-[11px] tabular-nums text-muted-foreground">
+                      <span className="truncate">
+                        {burstIndex === 0
+                          ? "Page load"
+                          : `Follow-up #${burstIndex}`}
+                      </span>
+                      <div className="flex shrink-0 items-center gap-2">
+                        <div className="flex w-20 justify-between sm:w-28">
+                          <span>0 ms</span>
+                          <span>{formatMs(burst.wallMs)}</span>
+                        </div>
+                        <span className="w-16 text-right">Duration</span>
+                      </div>
+                    </div>
+                    <Trace>
+                      {burst.traces.map((trace) => (
+                        <RequestSpanRow
+                          key={trace.id}
+                          trace={trace}
+                          originMs={burst.originMs}
+                          wallMs={burst.wallMs}
+                          isSlowest={trace.id === burst.slowestId}
+                          defaultOpen={
+                            burst.traces.length === 1 ||
+                            trace.id === burst.slowestId
+                          }
+                        />
+                      ))}
+                    </Trace>
+                  </div>
+                ))}
               </div>
             </div>
-            <Separator />
-
-            <ScrollArea className="min-h-0 flex-1">
-              <div className="p-4">
-                <Trace>
-                  {traces.map((trace) => (
-                    <RequestSpanRow
-                      key={trace.id}
-                      trace={trace}
-                      originMs={summary.originMs}
-                      wallMs={summary.wallMs}
-                      isSlowest={trace.id === summary.slowestId}
-                      defaultOpen={
-                        traces.length === 1 || trace.id === summary.slowestId
-                      }
-                    />
-                  ))}
-                </Trace>
-              </div>
-            </ScrollArea>
 
             <div className="border-t px-6 py-3 text-xs text-muted-foreground">
-              Spans clear automatically when you navigate to another page.
+              Hover prefetches are excluded. Spans clear automatically when you
+              navigate to another page.
             </div>
           </div>
         )}

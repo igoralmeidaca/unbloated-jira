@@ -180,10 +180,14 @@ export function LinkedItems({
                     to={`/issues/${encodeURIComponent(row.key)}`}
                     className="flex min-w-0 items-center gap-3 p-2.5 text-sm hover:bg-muted"
                     onMouseEnter={() =>
-                      void client.prefetchQuery(detailQuery(row.key))
+                      void client.prefetchQuery(
+                        detailQuery(row.key, { trace: false })
+                      )
                     }
                     onFocus={() =>
-                      void client.prefetchQuery(detailQuery(row.key))
+                      void client.prefetchQuery(
+                        detailQuery(row.key, { trace: false })
+                      )
                     }
                   >
                     <Badge variant="issueKey" className="shrink-0 font-mono">

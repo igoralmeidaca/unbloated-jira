@@ -589,7 +589,8 @@ export function IssueTable({
   }
 
   function renderIssueRow(issue: Issue) {
-    const prefetch = () => void client.prefetchQuery(detailQuery(issue.key))
+    const prefetch = () =>
+      void client.prefetchQuery(detailQuery(issue.key, { trace: false }))
     return (
       <TableRow key={issue.key} onMouseEnter={prefetch}>
         {columns.map((column) => (

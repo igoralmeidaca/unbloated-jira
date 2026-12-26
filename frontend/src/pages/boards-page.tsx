@@ -251,7 +251,8 @@ function Ticket({ issue }: { issue: Issue }) {
     transform,
     isDragging,
   } = useDraggable({ id: issue.key })
-  const prefetch = () => void client.prefetchQuery(detailQuery(issue.key))
+  const prefetch = () =>
+    void client.prefetchQuery(detailQuery(issue.key, { trace: false }))
   return (
     <article
       ref={setNodeRef}

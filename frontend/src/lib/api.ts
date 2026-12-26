@@ -19,13 +19,18 @@ function roundMs(value: number) {
   return Math.max(0, Math.round(value * 100) / 100)
 }
 
+export interface ApiOptions {
+  trace?: boolean
+}
+
 export async function api<T>(
   path: string,
   method = "GET",
   data?: unknown,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  options?: ApiOptions
 ): Promise<T> {
-  const tracing = isTracingEnabled()
+  const tracing = options?.trace !== false && isTracingEnabled()
   const headers: Record<string, string> = {}
   if (data !== undefined) headers["Content-Type"] = "application/json"
   if (tracing) headers[TRACE_REQUEST_HEADER] = "1"

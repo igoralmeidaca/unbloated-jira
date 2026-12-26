@@ -161,7 +161,9 @@ export function CommandSearch({
                     value={issue.key}
                     onSelect={() => jump(issue.key)}
                     onMouseEnter={() =>
-                      void client.prefetchQuery(detailQuery(issue.key))
+                      void client.prefetchQuery(
+                        detailQuery(issue.key, { trace: false })
+                      )
                     }
                   >
                     <Search />

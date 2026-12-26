@@ -43,11 +43,11 @@ export const metaQuery = queryOptions({
   queryKey: ["jira", "meta"],
   queryFn: ({ signal }) => api<Meta>("/jira/meta", "GET", undefined, signal),
 })
-export const detailQuery = (key: string) =>
+export const detailQuery = (key: string, options?: { trace?: boolean }) =>
   queryOptions({
     queryKey: ["jira", "detail", key],
     queryFn: ({ signal }) =>
-      api<IssueDetail>(issuePath(key), "GET", undefined, signal),
+      api<IssueDetail>(issuePath(key), "GET", undefined, signal, options),
   })
 export const searchQuery = (jql: string, nextPageToken?: string) =>
   queryOptions({
