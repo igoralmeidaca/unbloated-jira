@@ -46,6 +46,38 @@ CREATE TABLE user_preferences (
 PRAGMA user_version=2;
 `
 
+const starterClassifications = `
+INSERT INTO work_classifications(id,user_id,name,color,created_at)
+SELECT 'development',id,'Development','violet',CURRENT_TIMESTAMP FROM users WHERE id=?
+UNION ALL
+SELECT 'code-review',id,'Code Review','blue',CURRENT_TIMESTAMP FROM users WHERE id=?;
+`
+
+const workLogsMigration = `
+CREATE TABLE work_classifications (
+ id TEXT NOT NULL, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ name TEXT NOT NULL, color TEXT NOT NULL CHECK(color IN ('violet','blue','orange','green','amber','red','gray')),
+ created_at DATETIME NOT NULL, PRIMARY KEY(user_id,id), UNIQUE(user_id,name COLLATE NOCASE)
+);
+CREATE TABLE work_logs (
+ id TEXT NOT NULL, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ tempo_worklog_id TEXT, issue_key TEXT NOT NULL, issue_summary TEXT NOT NULL,
+ classification_id TEXT NOT NULL, seconds INTEGER NOT NULL CHECK(seconds > 0),
+ worked_date TEXT NOT NULL, note TEXT NOT NULL, created_at DATETIME NOT NULL, updated_at DATETIME NOT NULL,
+ PRIMARY KEY(user_id,id),
+ FOREIGN KEY(user_id,classification_id) REFERENCES work_classifications(user_id,id) ON DELETE RESTRICT
+);
+CREATE UNIQUE INDEX work_logs_tempo ON work_logs(user_id,tempo_worklog_id)
+ WHERE tempo_worklog_id IS NOT NULL AND tempo_worklog_id != '';
+CREATE INDEX work_logs_date ON work_logs(user_id,worked_date);
+CREATE INDEX work_logs_classification ON work_logs(user_id,classification_id);
+INSERT INTO work_classifications(id,user_id,name,color,created_at)
+SELECT 'development',id,'Development','violet',CURRENT_TIMESTAMP FROM users
+UNION ALL
+SELECT 'code-review',id,'Code Review','blue',CURRENT_TIMESTAMP FROM users;
+PRAGMA user_version=3;
+`
+
 func Open(path string) (*SQLite, error) {
 	absolute, err := filepath.Abs(path)
 	if err != nil {
@@ -71,9 +103,14 @@ func Open(path string) (*SQLite, error) {
 			}
 			fallthrough
 		case 1:
-			_, err := tx.Exec(preferencesMigration)
-			return err
+			if _, err := tx.Exec(preferencesMigration); err != nil {
+				return err
+			}
+			fallthrough
 		case 2:
+			_, err := tx.Exec(workLogsMigration)
+			return err
+		case 3:
 			return nil
 		default:
 			return errors.New("unsupported database schema version")
@@ -100,7 +137,13 @@ func (s *SQLite) transaction(ctx context.Context, run func(*sql.Tx) error) error
 }
 
 func (s *SQLite) CreateUser(ctx context.Context, u User) error {
-	_, err := s.db.ExecContext(ctx, "INSERT INTO users(id,email,name,password) VALUES(?,?,?,?)", u.ID, u.Email, u.Name, u.Password)
+	err := s.transaction(ctx, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, "INSERT INTO users(id,email,name,password) VALUES(?,?,?,?)", u.ID, u.Email, u.Name, u.Password); err != nil {
+			return err
+		}
+		_, err := tx.ExecContext(ctx, starterClassifications, u.ID, u.ID)
+		return err
+	})
 	var se *sqlite.Error
 	if errors.As(err, &se) && se.Code() == 2067 {
 		return ErrConflict
@@ -132,6 +175,9 @@ func (s *SQLite) SetPassword(ctx context.Context, id string, old, next []byte) e
 }
 func (s *SQLite) SetCredentials(ctx context.Context, id string, credentials []byte) error {
 	return affected(s.db.ExecContext(ctx, "UPDATE users SET credentials=? WHERE id=?", credentials, id))
+}
+func (s *SQLite) ReplaceCredentials(ctx context.Context, id string, previous, next []byte) error {
+	return affected(s.db.ExecContext(ctx, "UPDATE users SET credentials=? WHERE id=? AND credentials IS ?", next, id, previous))
 }
 func (s *SQLite) CreateSession(ctx context.Context, id, user string, expires time.Time) error {
 	return s.transaction(ctx, func(tx *sql.Tx) error {

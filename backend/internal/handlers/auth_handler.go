@@ -68,9 +68,14 @@ func (s server) login(c *gin.Context) {
 }
 
 func (s server) profile(ctx context.Context, u store.User) gin.H {
-	response := gin.H{"id": u.ID, "name": u.Name, "email": u.Email, "jiraConfigured": len(u.Credentials) > 0}
+	response := gin.H{"id": u.ID, "name": u.Name, "email": u.Email, "jiraConfigured": false, "tempoConfigured": false}
 	credentials, err := s.credentials(u)
-	if err != nil || credentials.SiteURL == "" {
+	if err != nil {
+		return response
+	}
+	response["tempoConfigured"] = credentials.TempoToken != ""
+	response["jiraConfigured"] = credentials.Token != ""
+	if credentials.SiteURL == "" {
 		return response
 	}
 	response["jiraSiteUrl"] = credentials.SiteURL

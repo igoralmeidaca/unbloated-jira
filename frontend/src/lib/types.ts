@@ -21,6 +21,7 @@ export interface Viewer {
   email: string
   name: string
   jiraConfigured: boolean
+  tempoConfigured: boolean
   jiraSiteUrl?: string
   jiraProfile?: JiraUser
 }

@@ -91,8 +91,9 @@ export function SettingsPage() {
             </TabsTrigger>
           ))}
         </TabsList>
-        <TabsContent value="jira">
+        <TabsContent value="jira" className="flex flex-col gap-5">
           <Connection onboarding={params.get("onboarding") === "1"} />
+          <TempoIntegration viewer={viewer.data} />
         </TabsContent>
         <TabsContent value="templates">
           {tab === "templates" && (
@@ -129,6 +130,7 @@ export function SettingsPage() {
 
 interface ConnectionState {
   configured: boolean
+  tempoConfigured: boolean
   siteUrl: string
   email: string
 }
@@ -189,6 +191,7 @@ function ConnectionForm({
       client.removeQueries({ queryKey: ["jira"] })
       client.setQueryData(connectionKey, {
         configured: true,
+        tempoConfigured: value.tempoConfigured,
         siteUrl: value.siteUrl,
         email: value.email,
       })
@@ -198,6 +201,7 @@ function ConnectionForm({
           old && {
             ...old,
             jiraConfigured: true,
+            tempoConfigured: value.tempoConfigured,
             jiraSiteUrl: value.siteUrl,
             jiraProfile: value.profile,
           }
@@ -213,6 +217,7 @@ function ConnectionForm({
       client.removeQueries({ queryKey: ["jira"] })
       client.setQueryData(connectionKey, {
         configured: false,
+        tempoConfigured: config.tempoConfigured,
         siteUrl: "",
         email: "",
       })
@@ -406,6 +411,144 @@ function ConnectionForm({
         </AlertDialogContent>
       </AlertDialog>
     </div>
+  )
+}
+
+function TempoIntegration({ viewer }: { viewer: Viewer }) {
+  const [token, setToken] = useState("")
+  const client = useQueryClient()
+  const request = useMutation({
+    mutationFn: (action: "test" | "save" | "remove") => {
+      switch (action) {
+        case "test":
+          return api<void>("/settings/tempo/test", "POST", { token })
+        case "save":
+          return api<void>("/settings/tempo", "PUT", { token })
+        case "remove":
+          return api<void>("/settings/tempo", "DELETE")
+      }
+    },
+    onSuccess: (_, action) => {
+      if (action === "test") return
+      const tempoConfigured = action === "save"
+      client.setQueryData<Viewer>(
+        viewerQuery.queryKey,
+        (old) => old && { ...old, tempoConfigured }
+      )
+      client.setQueryData<ConnectionState>(
+        connectionKey,
+        (old) => old && { ...old, tempoConfigured }
+      )
+      setToken("")
+    },
+  })
+  const busy = request.isPending
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Tempo integration</CardTitle>
+        <CardDescription>
+          Connect Tempo to import and classify your work logs.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-3">
+        <form
+          id="tempo-settings"
+          onSubmit={(event) => {
+            event.preventDefault()
+            if (token.trim() && !busy) request.mutate("save")
+          }}
+        >
+          <FieldGroup>
+            <Field data-disabled={busy || undefined}>
+              <FieldLabel htmlFor="tempo-token">Tempo API token</FieldLabel>
+              <Input
+                id="tempo-token"
+                type="password"
+                autoComplete="new-password"
+                value={token}
+                maxLength={8192}
+                disabled={busy}
+                placeholder={
+                  viewer.tempoConfigured
+                    ? "Token saved"
+                    : "Enter a Tempo API token"
+                }
+                onChange={(event) => setToken(event.target.value)}
+              />
+              <FieldDescription>
+                The token is encrypted when saved.
+              </FieldDescription>
+            </Field>
+          </FieldGroup>
+        </form>
+        {request.isError && (
+          <Failure
+            error={request.error}
+            title="Couldn’t update Tempo integration"
+          />
+        )}
+        {request.isSuccess && (
+          <Alert role="status">
+            <CheckCircle2 />
+            <AlertDescription>
+              {request.variables === "test"
+                ? "Tempo connection verified"
+                : request.variables === "save"
+                  ? "Tempo token saved"
+                  : "Tempo token removed"}
+            </AlertDescription>
+          </Alert>
+        )}
+        {!viewer.jiraConfigured && (
+          <Alert>
+            <AlertDescription>
+              Connect Jira to test the Tempo connection.
+            </AlertDescription>
+          </Alert>
+        )}
+      </CardContent>
+      <CardFooter className="flex-wrap gap-2">
+        <Button
+          type="button"
+          variant="outline"
+          disabled={
+            busy ||
+            !viewer.jiraConfigured ||
+            (!token.trim() && !viewer.tempoConfigured)
+          }
+          onClick={() => request.mutate("test")}
+        >
+          {busy && request.variables === "test" && (
+            <Spinner data-icon="inline-start" />
+          )}{" "}
+          Test connection
+        </Button>
+        <Button
+          type="submit"
+          form="tempo-settings"
+          disabled={busy || !token.trim()}
+        >
+          {busy && request.variables === "save" && (
+            <Spinner data-icon="inline-start" />
+          )}{" "}
+          Save
+        </Button>
+        {viewer.tempoConfigured && (
+          <Button
+            type="button"
+            variant="destructive"
+            disabled={busy}
+            onClick={() => request.mutate("remove")}
+          >
+            {busy && request.variables === "remove" && (
+              <Spinner data-icon="inline-start" />
+            )}{" "}
+            Remove
+          </Button>
+        )}
+      </CardFooter>
+    </Card>
   )
 }
 

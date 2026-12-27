@@ -33,6 +33,12 @@ const BoardsPage = lazy(() =>
   import("@/pages/boards-page").then((page) => ({ default: page.BoardsPage }))
 )
 
+const WorkLogsPage = lazy(() =>
+  import("@/pages/work-logs-page").then((page) => ({
+    default: page.WorkLogsPage,
+  }))
+)
+
 const SettingsPage = lazy(() =>
   import("@/pages/settings-page").then((page) => ({
     default: page.SettingsPage,
@@ -110,6 +116,14 @@ createRoot(document.getElementById("root")!).render(
                   element={
                     <Suspense fallback={<RouteLoading />}>
                       <BoardsPage />
+                    </Suspense>
+                  }
+                />
+                <Route
+                  path="work-logs"
+                  element={
+                    <Suspense fallback={<RouteLoading />}>
+                      <WorkLogsPage />
                     </Suspense>
                   }
                 />

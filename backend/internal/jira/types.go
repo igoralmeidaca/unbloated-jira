@@ -3,10 +3,11 @@ package jira
 import "encoding/json"
 
 type Credentials struct {
-	SiteURL string  `json:"siteUrl"`
-	Email   string  `json:"email"`
-	Token   string  `json:"token"`
-	Profile Profile `json:"profile,omitempty"`
+	TempoToken string  `json:"tempoToken,omitempty"`
+	SiteURL    string  `json:"siteUrl"`
+	Email      string  `json:"email"`
+	Token      string  `json:"token"`
+	Profile    Profile `json:"profile,omitempty"`
 }
 type Profile struct {
 	AccountID   string            `json:"accountId"`

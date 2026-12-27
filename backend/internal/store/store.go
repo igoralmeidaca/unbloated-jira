@@ -57,6 +57,15 @@ const (
 )
 
 type Store interface {
+	Classifications(ctx context.Context, userID string) ([]Classification, error)
+	SaveClassification(ctx context.Context, userID string, classification Classification) (Classification, error)
+	DeleteClassification(ctx context.Context, userID, id string) error
+	WorkLogs(ctx context.Context, userID string, filter WorkLogFilter) ([]WorkLog, error)
+	SaveWorkLogs(ctx context.Context, userID string, logs []WorkLog) (SaveWorkLogsResult, error)
+	UpdateWorkLog(ctx context.Context, userID, id string, change WorkLogFields) error
+	DeleteWorkLog(ctx context.Context, userID, id string) error
+	ExistingTempoWorklogIDs(ctx context.Context, userID string, ids []string) (map[string]bool, error)
+	WorkLogSummary(ctx context.Context, userID, mode, period string) (WorkLogSummary, error)
 	Preferences(context.Context, string) (Preferences, error)
 	SavePreferences(context.Context, string, PreferenceUpdate) (Preferences, error)
 	CreateUser(context.Context, User) error
@@ -64,6 +73,7 @@ type Store interface {
 	UserByEmail(context.Context, string) (User, error)
 	SetPassword(context.Context, string, []byte, []byte) error
 	SetCredentials(context.Context, string, []byte) error
+	ReplaceCredentials(context.Context, string, []byte, []byte) error
 	CreateSession(context.Context, string, string, time.Time) error
 	Session(context.Context, string) (User, error)
 	DeleteSession(context.Context, string) error

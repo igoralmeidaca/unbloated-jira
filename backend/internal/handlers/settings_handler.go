@@ -1,7 +1,9 @@
 package handlers
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"strings"
 
 	"github.com/gin-gonic/gin"
@@ -24,7 +26,7 @@ func (s server) credentials(u store.User) (jira.Credentials, error) {
 
 func (s server) connection(c *gin.Context) {
 	saved, err := s.credentials(user(c))
-	result(c, 200, gin.H{"siteUrl": saved.SiteURL, "email": saved.Email, "configured": saved.Token != ""}, err)
+	result(c, 200, gin.H{"siteUrl": saved.SiteURL, "email": saved.Email, "configured": saved.Token != "", "tempoConfigured": saved.TempoToken != ""}, err)
 }
 
 func (s server) connectionInput(c *gin.Context) (jira.Credentials, bool) {
@@ -79,27 +81,53 @@ func (s server) saveConnection(c *gin.Context) {
 		failure(c, err)
 		return
 	}
-	value, err := json.Marshal(input)
-	if err != nil {
+	if err = s.updateCredentials(ctx, user(c).ID, func(saved jira.Credentials) jira.Credentials {
+		input.TempoToken = saved.TempoToken
+		return input
+	}); err != nil {
 		failure(c, err)
 		return
 	}
-	u := user(c)
-	sealed, err := s.keys.Encrypt(value, u.ID)
-	if err != nil {
-		failure(c, err)
-		return
-	}
-	if err = s.store.SetCredentials(ctx, u.ID, sealed); err != nil {
-		failure(c, err)
-		return
-	}
-	s.cache.Clear(u.ID)
-	c.JSON(200, gin.H{"configured": true, "siteUrl": input.SiteURL, "email": input.Email, "profile": input.Profile})
+	s.cache.Clear(user(c).ID)
+	c.JSON(200, gin.H{"configured": true, "tempoConfigured": input.TempoToken != "", "siteUrl": input.SiteURL, "email": input.Email, "profile": input.Profile})
 }
+
+func (s server) updateCredentials(ctx context.Context, userID string, update func(jira.Credentials) jira.Credentials) error {
+	for range 5 {
+		u, err := s.store.User(ctx, userID)
+		if err != nil {
+			return err
+		}
+		saved, err := s.credentials(u)
+		if err != nil {
+			return err
+		}
+		next := update(saved)
+		var sealed []byte
+		if next.Token != "" || next.TempoToken != "" {
+			value, err := json.Marshal(next)
+			if err != nil {
+				return err
+			}
+			sealed, err = s.keys.Encrypt(value, u.ID)
+			if err != nil {
+				return err
+			}
+		}
+		err = s.store.ReplaceCredentials(ctx, userID, u.Credentials, sealed)
+		if !errors.Is(err, store.ErrNotFound) {
+			return err
+		}
+	}
+	return errors.New("credentials changed concurrently")
+}
+
 func (s server) disconnect(c *gin.Context) {
 	u := user(c)
-	if err := s.store.SetCredentials(c.Request.Context(), u.ID, nil); err != nil {
+	if err := s.updateCredentials(c.Request.Context(), u.ID, func(saved jira.Credentials) jira.Credentials {
+		// Allow a Jira reconnection without re-entering the Tempo token.
+		return jira.Credentials{TempoToken: saved.TempoToken}
+	}); err != nil {
 		failure(c, err)
 		return
 	}

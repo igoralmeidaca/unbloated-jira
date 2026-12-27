@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import {
   ChevronDown,
+  Clock,
   Columns3,
   LayoutDashboard,
   ListChecks,
@@ -66,6 +67,7 @@ const navigation = [
   { to: "/", label: "Dashboard", Icon: LayoutDashboard },
   { to: "/issues", label: "Issues", Icon: ListChecks },
   { to: "/boards", label: "Boards", Icon: Columns3 },
+  { to: "/work-logs", label: "Work logs", Icon: Clock },
   { to: "/settings", label: "Settings", Icon: Settings2 },
 ]
 
@@ -302,7 +304,11 @@ export function AppShell() {
       </main>
     )
   if (!viewer.data) return <Navigate to="/login" replace />
-  if (!viewer.data.jiraConfigured && !location.pathname.startsWith("/settings"))
+  if (
+    !viewer.data.jiraConfigured &&
+    location.pathname !== "/work-logs" &&
+    !location.pathname.startsWith("/settings")
+  )
     return <Navigate to="/settings?tab=jira&onboarding=1" replace />
   return (
     <SidebarProvider>
