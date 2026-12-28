@@ -30,6 +30,7 @@ export interface Preferences {
   timeTracking: TimeTrackingPreference
   groupByStatus: boolean
   groupWorkLogsByDay: boolean
+  beamAnimations: boolean
   pinnedDetailCards: PinnedDetailCards
   collapsedDetailCards: CollapsedDetailCards
 }

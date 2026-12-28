@@ -30,6 +30,7 @@ import {
 } from "@/components/ui/card"
 import { api, attachmentPath, issuePath } from "@/lib/api"
 import { activityQueryKey, detailQuery } from "@/hooks/use-data"
+import { usePreferences } from "@/hooks/use-preferences"
 import type {
   Activity,
   Attachment,
@@ -436,18 +437,18 @@ export function CommentsPanel({
   )
 }
 
-const ACTIVITY_BEAM_PREFERENCE = "unbloated-jira:play-activity-animation"
+const BEAM_STEP_MS = 500
 
 function ActivityBeam({
   index,
   count,
   single,
-  playWithReducedMotion,
+  animate,
 }: {
   index: number
   count: number
   single: boolean
-  playWithReducedMotion: boolean
+  animate: boolean
 }) {
   const gradient = useId()
 
@@ -477,22 +478,21 @@ function ActivityBeam({
           </linearGradient>
         </defs>
         <path d="M2 0V100" stroke="var(--border)" strokeWidth="2" />
-        <path
-          d="M2 0V100"
-          stroke={`url(#${gradient})`}
-          strokeWidth="4"
-          strokeDasharray="40 160"
-          className={cn(
-            "activity-beam-pulse",
-            !playWithReducedMotion && "motion-reduce:hidden"
-          )}
-          style={{
-            animationDuration: `${count}s`,
-            animationDelay: `${index}s`,
-            // Move in the first second, then wait for the other connectors.
-            animationTimingFunction: `linear(0, 1 ${100 / count}%, 1)`,
-          }}
-        />
+        {animate && (
+          <path
+            d="M2 0V100"
+            stroke={`url(#${gradient})`}
+            strokeWidth="4"
+            strokeDasharray="40 160"
+            className="activity-beam-pulse"
+            style={{
+              animationDuration: `${count * BEAM_STEP_MS}ms`,
+              animationDelay: `${index * BEAM_STEP_MS}ms`,
+              // Move during this connector's slot, then wait for the others.
+              animationTimingFunction: `linear(0, 1 ${100 / count}%, 1)`,
+            }}
+          />
+        )}
       </svg>
     </span>
   )
@@ -500,13 +500,9 @@ function ActivityBeam({
 
 export function ActivityPanel({ issueKey }: { issueKey: string }) {
   const [page, setPage] = useState(0)
-  const [playWithReducedMotion, setPlayWithReducedMotion] = useState(() => {
-    try {
-      return window.localStorage.getItem(ACTIVITY_BEAM_PREFERENCE) === "1"
-    } catch {
-      return false
-    }
-  })
+  const { preferences } = usePreferences()
+  const animate =
+    !preferences.isPending && preferences.data?.beamAnimations !== false
 
   const activity = useQuery({
     queryKey: [...activityQueryKey(issueKey), page],
@@ -528,33 +524,9 @@ export function ActivityPanel({ issueKey }: { issueKey: string }) {
   const data = activity.data
   const beamCount = Math.max(1, data.values.length - 1)
 
-  function toggleActivityAnimation() {
-    const play = !playWithReducedMotion
-    setPlayWithReducedMotion(play)
-    try {
-      if (play) window.localStorage.setItem(ACTIVITY_BEAM_PREFERENCE, "1")
-      else window.localStorage.removeItem(ACTIVITY_BEAM_PREFERENCE)
-    } catch {
-      // The control still works for the open panel when storage is unavailable.
-    }
-  }
-
   return (
     <div className="flex flex-col gap-4">
       {!data.values.length && <Nothing title="No field changes yet" />}
-      {!!data.values.length && (
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          className="hidden self-start motion-reduce:inline-flex"
-          onClick={toggleActivityAnimation}
-        >
-          {playWithReducedMotion
-            ? "Stop Activity animation"
-            : "Play Activity animation"}
-        </Button>
-      )}
       {!!data.values.length && (
         <ol className="flex flex-col gap-6">
           {data.values.map((entry, index) => (
@@ -567,7 +539,7 @@ export function ActivityPanel({ issueKey }: { issueKey: string }) {
                   index={index}
                   count={beamCount}
                   single={data.values.length === 1}
-                  playWithReducedMotion={playWithReducedMotion}
+                  animate={animate}
                 />
               )}
               <UserAvatar user={entry.author} size="sm" className="bg-card" />

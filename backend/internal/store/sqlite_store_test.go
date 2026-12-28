@@ -190,7 +190,7 @@ func TestPreferencesMigrateAndRemainUserScoped(t *testing.T) {
 		t.Fatal(err)
 	}
 	legacy, err := db.Preferences(ctx, "alice")
-	if err != nil || len(legacy.PinnedBoards) != 0 || legacy.Columns.Widths == nil || !legacy.GroupWorkLogsByDay {
+	if err != nil || len(legacy.PinnedBoards) != 0 || legacy.Columns.Widths == nil || !legacy.GroupWorkLogsByDay || !legacy.BeamAnimations {
 		t.Fatalf("legacy preferences: %+v %v", legacy, err)
 	}
 	if legacy.CollapsedDetailCards.Properties || legacy.CollapsedDetailCards.MergeRequests || legacy.CollapsedDetailCards.TimeTracking {
@@ -202,9 +202,9 @@ func TestPreferencesMigrateAndRemainUserScoped(t *testing.T) {
 	pins := []string{"7"}
 	disabled := false
 	first, err := db.SavePreferences(ctx, "alice", PreferenceUpdate{
-		PinnedBoards: &pins, BoardViews: map[string]string{"7": "kanban"}, GroupWorkLogsByDay: &disabled,
+		PinnedBoards: &pins, BoardViews: map[string]string{"7": "kanban"}, GroupWorkLogsByDay: &disabled, BeamAnimations: &disabled,
 	})
-	if err != nil || len(first.PinnedBoards) != 1 || first.GroupWorkLogsByDay || !first.GroupByStatus {
+	if err != nil || len(first.PinnedBoards) != 1 || first.GroupWorkLogsByDay || !first.GroupByStatus || first.BeamAnimations {
 		t.Fatalf("saving migrated preferences: %+v %v", first, err)
 	}
 	second, err := db.SavePreferences(ctx, "alice", PreferenceUpdate{
@@ -212,11 +212,11 @@ func TestPreferencesMigrateAndRemainUserScoped(t *testing.T) {
 		BoardViews: map[string]string{"9": "list"},
 	})
 	if err != nil || second.BoardViews["7"] != "kanban" || second.BoardViews["9"] != "list" ||
-		len(second.PinnedBoards) != 1 || second.Columns.Order[0] != "reporter" || second.Columns.Widths["reporter"] != 180 || second.GroupWorkLogsByDay {
+		len(second.PinnedBoards) != 1 || second.Columns.Order[0] != "reporter" || second.Columns.Widths["reporter"] != 180 || second.GroupWorkLogsByDay || second.BeamAnimations {
 		t.Fatalf("partial update lost preferences: %+v %v", second, err)
 	}
 	bob, err := db.Preferences(ctx, "bob")
-	if err != nil || len(bob.BoardViews) != 0 || len(bob.PinnedBoards) != 0 || len(bob.Columns.Order) != 0 || !bob.GroupWorkLogsByDay {
+	if err != nil || len(bob.BoardViews) != 0 || len(bob.PinnedBoards) != 0 || len(bob.Columns.Order) != 0 || !bob.GroupWorkLogsByDay || !bob.BeamAnimations {
 		t.Fatalf("preferences leaked across users: %+v %v", bob, err)
 	}
 	if _, err := db.SavePreferences(ctx, "alice", PreferenceUpdate{BoardViews: map[string]string{"7": "calendar"}}); !errors.Is(err, ErrInvalid) {

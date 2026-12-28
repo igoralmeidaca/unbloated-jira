@@ -46,6 +46,7 @@ type Preferences struct {
 	TimeTracking         TimeTrackingPreference `json:"timeTracking"`
 	GroupWorkLogsByDay   bool                   `json:"groupWorkLogsByDay"`
 	GroupByStatus        bool                   `json:"groupByStatus"`
+	BeamAnimations       bool                   `json:"beamAnimations"`
 	CollapsedDetailCards CollapsedDetailCards   `json:"collapsedDetailCards"`
 	PinnedDetailCards    PinnedDetailCards      `json:"pinnedDetailCards"`
 }
@@ -57,6 +58,7 @@ type PreferenceUpdate struct {
 	TimeTracking         *TimeTrackingPreference     `json:"timeTracking"`
 	GroupWorkLogsByDay   *bool                       `json:"groupWorkLogsByDay"`
 	GroupByStatus        *bool                       `json:"groupByStatus"`
+	BeamAnimations       *bool                       `json:"beamAnimations"`
 	CollapsedDetailCards *CollapsedDetailCardsUpdate `json:"collapsedDetailCards"`
 	PinnedDetailCards    *PinnedDetailCardsUpdate    `json:"pinnedDetailCards"`
 }
@@ -72,6 +74,7 @@ func scanPreferences(row *sql.Row) (Preferences, error) {
 		TimeTracking:       TimeTrackingPreference{EstimateField: "timeoriginalestimate", SpentField: "timespent"},
 		GroupByStatus:      true,
 		GroupWorkLogsByDay: true,
+		BeamAnimations:     true,
 		PinnedDetailCards:  PinnedDetailCards{Properties: true, MergeRequests: true, TimeTracking: true},
 	}
 	var raw []byte
@@ -144,6 +147,9 @@ func (s *SQLite) SavePreferences(ctx context.Context, user string, update Prefer
 		}
 		if update.GroupWorkLogsByDay != nil {
 			prefs.GroupWorkLogsByDay = *update.GroupWorkLogsByDay
+		}
+		if update.BeamAnimations != nil {
+			prefs.BeamAnimations = *update.BeamAnimations
 		}
 		if update.PinnedDetailCards != nil {
 			if update.PinnedDetailCards.Properties != nil {

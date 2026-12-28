@@ -54,6 +54,7 @@ import {
   templatesQuery,
   viewerQuery,
 } from "@/hooks/use-data"
+import { usePreferences } from "@/hooks/use-preferences"
 import { api } from "@/lib/api"
 import { useRequestSpans } from "@/lib/trace"
 import type { FieldDef, GitLabSettings, JiraUser, Viewer } from "@/lib/types"
@@ -137,7 +138,8 @@ export function SettingsPage() {
         <TabsContent value="developer">
           <DeveloperSettings />
         </TabsContent>
-        <TabsContent value="account">
+        <TabsContent value="account" className="flex flex-col gap-5">
+          <AppearanceSettings />
           <Account viewer={viewer.data} />
         </TabsContent>
       </Tabs>
@@ -1038,6 +1040,38 @@ function DeveloperSettings() {
     </Card>
   )
 }
+function AppearanceSettings() {
+  const { preferences, save } = usePreferences()
+  return (
+    <Card className="max-w-xl">
+      <CardHeader>
+        <CardTitle>Appearance</CardTitle>
+      </CardHeader>
+      <CardContent>
+        {preferences.isPending ? (
+          <LoadingRows count={1} />
+        ) : preferences.isError ? (
+          <Failure error={preferences.error} />
+        ) : (
+          <FieldGroup>
+            <Field orientation="horizontal">
+              <FieldLabel htmlFor="beam-animations">Beam animations</FieldLabel>
+              <Switch
+                id="beam-animations"
+                checked={preferences.data.beamAnimations !== false}
+                disabled={save.isPending}
+                onCheckedChange={(beamAnimations) =>
+                  save.mutate({ beamAnimations })
+                }
+              />
+            </Field>
+          </FieldGroup>
+        )}
+      </CardContent>
+    </Card>
+  )
+}
+
 function Account({ viewer }: { viewer: Viewer }) {
   const [currentPassword, setCurrent] = useState("")
   const [newPassword, setNew] = useState("")
