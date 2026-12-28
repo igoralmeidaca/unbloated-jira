@@ -315,7 +315,10 @@ export function AppShell() {
       <AppSidebar viewer={viewer.data} />
       <SidebarInset className="min-w-0 overflow-x-clip">
         <TopHeader viewer={viewer.data} />
-        <div className="mx-auto flex w-full max-w-[1620px] flex-1 flex-col gap-6 p-4 sm:p-6 lg:p-8">
+        <div
+          key={location.pathname}
+          className="page-enter mx-auto flex w-full max-w-[1620px] flex-1 flex-col gap-6 p-4 sm:p-6 lg:p-8"
+        >
           <Outlet />
         </div>
       </SidebarInset>

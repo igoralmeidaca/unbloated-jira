@@ -15,18 +15,8 @@ import {
 } from "@/components/ui/card"
 import { Separator } from "@/components/ui/separator"
 import { Skeleton } from "@/components/ui/skeleton"
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from "@/components/ui/tooltip"
-import { workLogSummaryQuery, type WorkLogSummary } from "@/hooks/use-work-logs"
-import {
-  formatDuration,
-  needsDarkWorkColorLabel,
-  resolveWorkColor,
-} from "@/lib/work-colors"
-import { cn } from "@/lib/utils"
+import { workLogSummaryQuery } from "@/hooks/use-work-logs"
+import { formatDuration } from "@/lib/work-colors"
 import { ColorDot } from "./classification-fields"
 import { PeriodControls, useWorkPeriod } from "./period-controls"
 import { SyncTempoDialog } from "./sync-tempo-dialog"
@@ -34,6 +24,8 @@ import { SyncTempoDialog } from "./sync-tempo-dialog"
 const TicketsChart = lazy(() =>
   import("./tickets-chart").then((module) => ({ default: module.TicketsChart }))
 )
+
+const TimePieChart = lazy(() => import("./time-pie-chart"))
 
 export function WorkBreakdownCard() {
   const period = useWorkPeriod()
@@ -85,7 +77,7 @@ export function WorkBreakdownCard() {
                 <Suspense
                   fallback={
                     <Skeleton
-                      className="h-44 w-full"
+                      className="h-52 w-full lg:mt-auto"
                       aria-label="Loading tickets chart"
                     />
                   }
@@ -116,7 +108,7 @@ export function WorkBreakdownCard() {
                   {period.mode === "month" ? period.monthName : period.label}
                 </p>
               </div>
-              <div className="flex flex-col gap-3 lg:flex-1 lg:justify-center">
+              <div className="flex flex-col gap-3">
                 <p className="flex flex-wrap items-baseline gap-x-1.5 gap-y-1 text-muted-foreground">
                   <strong className="text-3xl font-bold tracking-tight text-foreground tabular-nums">
                     {formatDuration(summary.data.totalSeconds)}
@@ -126,7 +118,20 @@ export function WorkBreakdownCard() {
                     {summary.data.entryCount === 1 ? "entry" : "entries"}
                   </span>
                 </p>
-                <TimeBar summary={summary.data} />
+                {summary.data.entryCount ? (
+                  <Suspense
+                    fallback={
+                      <Skeleton
+                        className="h-52 w-full"
+                        aria-label="Loading time spent chart"
+                      />
+                    }
+                  >
+                    <TimePieChart summary={summary.data} />
+                  </Suspense>
+                ) : (
+                  <Nothing title="No time logged for this period" />
+                )}
               </div>
             </section>
           </div>
@@ -150,52 +155,5 @@ export function WorkBreakdownCard() {
         </Button>
       </CardFooter>
     </Card>
-  )
-}
-
-function TimeBar({ summary }: { summary: WorkLogSummary }) {
-  if (!summary.entryCount)
-    return <div className="h-10 rounded-lg bg-muted" aria-hidden="true" />
-  const percent = new Intl.NumberFormat(undefined, {
-    style: "percent",
-    maximumFractionDigits: 1,
-  })
-  return (
-    <div
-      className="flex h-10 gap-0.5 overflow-hidden rounded-lg bg-card"
-      aria-label="Time spent by classification"
-    >
-      {summary.byClassification.map((item) => {
-        const label = percent.format(item.percentage / 100)
-        const details = `${item.name}, ${formatDuration(item.seconds)}, ${label}, ${item.entryCount} ${item.entryCount === 1 ? "entry" : "entries"}`
-        return (
-          <Tooltip key={item.id}>
-            <TooltipTrigger asChild>
-              <button
-                type="button"
-                aria-label={details}
-                className="@container grid min-w-0 place-items-center overflow-hidden focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
-                style={{
-                  backgroundColor: resolveWorkColor(item.color),
-                  flex: `${item.seconds} 1 0px`,
-                }}
-              >
-                <span
-                  className={cn(
-                    "hidden text-center text-xs font-semibold whitespace-nowrap @min-[3rem]:block",
-                    needsDarkWorkColorLabel(item.color)
-                      ? "text-black"
-                      : "text-white"
-                  )}
-                >
-                  {label}
-                </span>
-              </button>
-            </TooltipTrigger>
-            <TooltipContent>{details}</TooltipContent>
-          </Tooltip>
-        )
-      })}
-    </div>
   )
 }

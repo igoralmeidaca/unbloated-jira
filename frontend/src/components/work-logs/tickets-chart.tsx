@@ -56,7 +56,7 @@ export function TicketsChart({
     }
   })
   return (
-    <ChartContainer config={config} className="h-44 w-full">
+    <ChartContainer config={config} className="h-52 w-full lg:mt-auto">
       <BarChart
         accessibilityLayer
         data={chartData}
@@ -85,13 +85,26 @@ export function TicketsChart({
           tickCount={5}
         />
         <ChartTooltip
-          content={
+          content={({ active, payload, label }) => (
             <ChartTooltipContent
-              labelFormatter={(label, payload) =>
-                payload?.[0]?.payload?.tooltipLabel ?? label
+              active={active}
+              payload={payload}
+              label={label}
+              labelFormatter={(label, items) =>
+                items?.[0]?.payload?.tooltipLabel ?? label
+              }
+              footer={
+                <div className="mt-1 flex items-center justify-between gap-4 border-t pt-1.5 font-medium text-foreground">
+                  <span>Total</span>
+                  <span className="font-mono font-medium tabular-nums">
+                    {payload
+                      .reduce((sum, item) => sum + Number(item.value ?? 0), 0)
+                      .toLocaleString()}
+                  </span>
+                </div>
               }
             />
-          }
+          )}
         />
         {series.map((item) => (
           <Bar

@@ -32,18 +32,6 @@ export function workColorHex(color: WorkColor): `#${string}` {
   return isWorkColorHex(hex) ? hex : "#000000"
 }
 
-export function needsDarkWorkColorLabel(color: WorkColor) {
-  if (!isWorkColorHex(color)) return false
-  const [red, green, blue] = [1, 3, 5].map((start) => {
-    const channel = Number.parseInt(color.slice(start, start + 2), 16) / 255
-    return channel <= 0.04045
-      ? channel / 12.92
-      : ((channel + 0.055) / 1.055) ** 2.4
-  })
-  // At this luminance the contrast ratios with black and white are equal.
-  return red * 0.2126 + green * 0.7152 + blue * 0.0722 > 0.179
-}
-
 export function formatDuration(seconds: number) {
   const hours = Math.floor(seconds / 3600)
   const minutes = Math.floor((seconds % 3600) / 60)
