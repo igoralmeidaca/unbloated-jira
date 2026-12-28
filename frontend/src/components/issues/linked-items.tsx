@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query"
-import { ArrowUpRight, Link2, Unlink2 } from "lucide-react"
+import { ArrowUpRight, Unlink2 } from "lucide-react"
 import { useState } from "react"
 import { Link } from "react-router-dom"
 import { toast } from "sonner"
@@ -119,7 +119,6 @@ export function LinkedItems({
   token?: string
 }) {
   const client = useQueryClient()
-  const [adding, setAdding] = useState(false)
   const [more, setMore] = useState<Issue[]>([])
   const [next, setNext] = useState(token)
   const load = useMutation({
@@ -169,27 +168,11 @@ export function LinkedItems({
       <CardHeader>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <CardTitle>Linked items</CardTitle>
-          {!adding && (
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              onClick={() => setAdding(true)}
-            >
-              <Link2 data-icon="inline-start" />
-              Link work item
-            </Button>
-          )}
+          <LinkWorkItems key={issue.key} issueKey={issue.key} />
         </div>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
-        {adding && (
-          <LinkWorkItems
-            issueKey={issue.key}
-            onClose={() => setAdding(false)}
-          />
-        )}
-        {!adding && !groups.size && !next && (
+        {!groups.size && !next && (
           <Empty className="items-start p-0 text-left">
             <EmptyDescription>No linked items yet.</EmptyDescription>
           </Empty>

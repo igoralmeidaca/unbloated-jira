@@ -13,20 +13,22 @@ import {
   CommandItem,
   CommandList,
 } from "@/components/ui/command"
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog"
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field"
 import {
   Popover,
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover"
-import {
-  Select,
-  SelectContent,
-  SelectGroup,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
 import { Spinner } from "@/components/ui/spinner"
 import {
   invalidateIssueLinks,
@@ -69,6 +71,80 @@ function relationshipOptions(types: IssueLinkType[]) {
     }
     return options
   })
+}
+
+function RelationshipPicker({
+  id,
+  relationship,
+  options,
+  onSelect,
+  disabled,
+}: {
+  id: string
+  relationship: Relationship
+  options: Relationship[]
+  onSelect: (value: string) => void
+  disabled: boolean
+}) {
+  const [open, setOpen] = useState(false)
+
+  return (
+    <Popover modal open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <Button
+          id={id}
+          type="button"
+          variant="outline"
+          role="combobox"
+          aria-expanded={open}
+          className="w-full min-w-0 justify-between"
+          disabled={disabled}
+        >
+          <span className="truncate">{relationship.label}</span>
+          <ChevronsUpDown data-icon="inline-end" />
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent
+        align="start"
+        className="max-h-(--radix-popover-content-available-height) w-(--radix-popover-trigger-width) p-0"
+      >
+        <Command
+          aria-label="Relationship search"
+          filter={(_, search, labels) =>
+            labels?.some((label) =>
+              label.toLowerCase().includes(search.trim().toLowerCase())
+            )
+              ? 1
+              : 0
+          }
+        >
+          <CommandInput
+            aria-label="Search relationships"
+            placeholder="Search relationships"
+          />
+          <CommandList>
+            <CommandEmpty>No matching relationships.</CommandEmpty>
+            <CommandGroup>
+              {options.map((option) => (
+                <CommandItem
+                  key={option.value}
+                  value={option.value}
+                  keywords={[option.label]}
+                  data-checked={option.value === relationship.value}
+                  onSelect={() => {
+                    onSelect(option.value)
+                    setOpen(false)
+                  }}
+                >
+                  {option.label}
+                </CommandItem>
+              ))}
+            </CommandGroup>
+          </CommandList>
+        </Command>
+      </PopoverContent>
+    </Popover>
+  )
 }
 
 function WorkItemPicker({
@@ -121,7 +197,7 @@ function WorkItemPicker({
   }
 
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <Popover modal open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <Button
           id={id}
@@ -136,7 +212,7 @@ function WorkItemPicker({
       </PopoverTrigger>
       <PopoverContent
         align="start"
-        className="w-(--radix-popover-trigger-width) p-0"
+        className="max-h-(--radix-popover-content-available-height) w-(--radix-popover-trigger-width) p-0"
       >
         <Command shouldFilter={false} aria-label="Work item search">
           <CommandInput
@@ -194,15 +270,10 @@ function WorkItemPicker({
   )
 }
 
-export function LinkWorkItems({
-  issueKey,
-  onClose,
-}: {
-  issueKey: string
-  onClose: () => void
-}) {
+export function LinkWorkItems({ issueKey }: { issueKey: string }) {
   const client = useQueryClient()
-  const types = useQuery(issueLinkTypesQuery)
+  const [open, setOpen] = useState(false)
+  const types = useQuery({ ...issueLinkTypesQuery, enabled: open })
   const relationshipId = useId()
   const pickerId = useId()
   const [choice, setChoice] = useState("")
@@ -265,161 +336,180 @@ export function LinkWorkItems({
       }
       if (linked.length)
         await invalidateIssueLinks(client, [issueKey, ...linked])
-      if (!failed.length) onClose()
+      if (!failed.length) setOpen(false)
     },
   })
 
+  function handleOpenChange(nextOpen: boolean) {
+    if (!nextOpen && link.isPending) return
+    if (nextOpen) {
+      setChoice("")
+      setSelected([])
+      setFailures([])
+    }
+    setOpen(nextOpen)
+  }
+
   return (
-    <form
-      className="rounded-lg border p-3"
-      onSubmit={(event) => {
-        event.preventDefault()
-        if (!relationship || !selected.length || link.isPending) return
-        setFailures([])
-        link.mutate({ relationship, targets: selected })
-      }}
-    >
-      <FieldGroup className="gap-3">
-        <Field>
-          <FieldLabel htmlFor={relationshipId}>Relationship</FieldLabel>
-          {types.isPending ? (
-            <div
-              role="status"
-              className="flex items-center gap-2 text-sm text-muted-foreground"
-            >
-              <Spinner /> Loading relationships…
-            </div>
-          ) : types.isError ? (
-            <Alert variant="destructive">
-              <AlertDescription>{types.error.message}</AlertDescription>
-              <AlertAction>
-                <Button
-                  type="button"
-                  size="xs"
-                  variant="outline"
-                  disabled={types.isFetching}
-                  onClick={() => void types.refetch()}
+    <Dialog open={open} onOpenChange={handleOpenChange}>
+      <DialogTrigger asChild>
+        <Button type="button" variant="ghost" size="sm">
+          <Link2 data-icon="inline-start" />
+          Link work item
+        </Button>
+      </DialogTrigger>
+      <DialogContent
+        className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-lg"
+        showCloseButton={!link.isPending}
+        onEscapeKeyDown={(event) => {
+          if (link.isPending) event.preventDefault()
+        }}
+        onInteractOutside={(event) => {
+          if (link.isPending) event.preventDefault()
+        }}
+      >
+        <DialogHeader className="pr-8">
+          <DialogTitle>Link work item</DialogTitle>
+          <DialogDescription>
+            Choose how other work items relate to {issueKey}.
+          </DialogDescription>
+        </DialogHeader>
+        <form
+          className="flex min-w-0 flex-col gap-6"
+          onSubmit={(event) => {
+            event.preventDefault()
+            if (!relationship || !selected.length || link.isPending) return
+            setFailures([])
+            link.mutate({ relationship, targets: selected })
+          }}
+        >
+          <FieldGroup className="gap-3">
+            <Field>
+              <FieldLabel htmlFor={relationshipId}>Relationship</FieldLabel>
+              {types.isPending ? (
+                <div
+                  role="status"
+                  className="flex items-center gap-2 text-sm text-muted-foreground"
                 >
-                  {types.isFetching ? (
-                    <Spinner data-icon="inline-start" />
-                  ) : (
-                    "Retry"
-                  )}
-                  {types.isFetching && (
-                    <span className="sr-only">Retrying</span>
-                  )}
-                </Button>
-              </AlertAction>
-            </Alert>
-          ) : !relationship ? (
-            <Alert>
-              <AlertDescription>
-                No issue link types are available in Jira.
-              </AlertDescription>
-            </Alert>
-          ) : (
-            <Select
-              value={relationship.value}
-              onValueChange={setChoice}
-              disabled={link.isPending}
-            >
-              <SelectTrigger id={relationshipId} className="w-full">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectGroup>
-                  {options.map((option) => (
-                    <SelectItem key={option.value} value={option.value}>
-                      {option.label}
-                    </SelectItem>
-                  ))}
-                </SelectGroup>
-              </SelectContent>
-            </Select>
-          )}
-        </Field>
-        <Field>
-          <FieldLabel htmlFor={pickerId}>Work items</FieldLabel>
-          <WorkItemPicker
-            id={pickerId}
-            issueKey={issueKey}
-            selected={selected}
-            onSelect={(key) =>
-              setSelected((items) =>
-                items.includes(key) ? items : [...items, key]
-              )
-            }
-            disabled={link.isPending}
-          />
-          {selected.length > 0 && (
-            <ul
-              aria-label="Selected work items"
-              className="flex flex-wrap gap-2"
-            >
-              {selected.map((key) => (
-                <li key={key}>
-                  <Badge asChild variant="secondary">
-                    <button
+                  <Spinner /> Loading relationships…
+                </div>
+              ) : types.isError ? (
+                <Alert variant="destructive">
+                  <AlertDescription>{types.error.message}</AlertDescription>
+                  <AlertAction>
+                    <Button
                       type="button"
-                      aria-label={`Remove ${key}`}
-                      disabled={link.isPending}
-                      onClick={() => {
-                        setSelected((items) =>
-                          items.filter((item) => item !== key)
-                        )
-                        setFailures((items) =>
-                          items.filter((item) => item.key !== key)
-                        )
-                      }}
+                      size="xs"
+                      variant="outline"
+                      disabled={types.isFetching}
+                      onClick={() => void types.refetch()}
                     >
-                      {key}
-                      <X data-icon="inline-end" />
-                    </button>
-                  </Badge>
-                </li>
-              ))}
-            </ul>
-          )}
-        </Field>
-        {failures.length > 0 && (
-          <Alert variant="destructive">
-            <AlertDescription>
-              <ul className="flex list-none flex-col gap-1">
-                {failures.map(({ key, message }) => (
-                  <li key={key}>
-                    <strong>{key}</strong> {message}
-                  </li>
-                ))}
-              </ul>
-            </AlertDescription>
-          </Alert>
-        )}
-        <Field orientation="horizontal" className="justify-end">
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={onClose}
-            disabled={link.isPending}
-          >
-            Cancel
-          </Button>
-          <Button
-            type="submit"
-            size="sm"
-            disabled={!relationship || !selected.length || link.isPending}
-          >
-            {link.isPending ? (
-              <Spinner data-icon="inline-start" />
-            ) : (
-              <Link2 data-icon="inline-start" />
+                      {types.isFetching ? (
+                        <Spinner data-icon="inline-start" />
+                      ) : (
+                        "Retry"
+                      )}
+                      {types.isFetching && (
+                        <span className="sr-only">Retrying</span>
+                      )}
+                    </Button>
+                  </AlertAction>
+                </Alert>
+              ) : !relationship ? (
+                <Alert>
+                  <AlertDescription>
+                    No issue link types are available in Jira.
+                  </AlertDescription>
+                </Alert>
+              ) : (
+                <RelationshipPicker
+                  id={relationshipId}
+                  relationship={relationship}
+                  options={options}
+                  onSelect={setChoice}
+                  disabled={link.isPending}
+                />
+              )}
+            </Field>
+            <Field>
+              <FieldLabel htmlFor={pickerId}>Work items</FieldLabel>
+              <WorkItemPicker
+                id={pickerId}
+                issueKey={issueKey}
+                selected={selected}
+                onSelect={(key) =>
+                  setSelected((items) =>
+                    items.includes(key) ? items : [...items, key]
+                  )
+                }
+                disabled={link.isPending}
+              />
+              {selected.length > 0 && (
+                <ul
+                  aria-label="Selected work items"
+                  className="flex flex-wrap gap-2"
+                >
+                  {selected.map((key) => (
+                    <li key={key}>
+                      <Badge asChild variant="secondary">
+                        <button
+                          type="button"
+                          aria-label={`Remove ${key}`}
+                          disabled={link.isPending}
+                          onClick={() => {
+                            setSelected((items) =>
+                              items.filter((item) => item !== key)
+                            )
+                            setFailures((items) =>
+                              items.filter((item) => item.key !== key)
+                            )
+                          }}
+                        >
+                          {key}
+                          <X data-icon="inline-end" />
+                        </button>
+                      </Badge>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Field>
+            {failures.length > 0 && (
+              <Alert variant="destructive">
+                <AlertDescription>
+                  <ul className="flex list-none flex-col gap-1">
+                    {failures.map(({ key, message }) => (
+                      <li key={key}>
+                        <strong>{key}</strong> {message}
+                      </li>
+                    ))}
+                  </ul>
+                </AlertDescription>
+              </Alert>
             )}
-            {selected.length > 1
-              ? `Link ${selected.length} work items`
-              : "Create link"}
-          </Button>
-        </Field>
-      </FieldGroup>
-    </form>
+          </FieldGroup>
+          <DialogFooter>
+            <DialogClose asChild>
+              <Button type="button" variant="outline" disabled={link.isPending}>
+                Cancel
+              </Button>
+            </DialogClose>
+            <Button
+              type="submit"
+              disabled={!relationship || !selected.length || link.isPending}
+            >
+              {link.isPending ? (
+                <Spinner data-icon="inline-start" />
+              ) : (
+                <Link2 data-icon="inline-start" />
+              )}
+              {selected.length > 1
+                ? `Link ${selected.length} work items`
+                : "Create link"}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
   )
 }
