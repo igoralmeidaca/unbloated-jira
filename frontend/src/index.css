@@ -264,18 +264,8 @@
 }
 
 @layer components {
-  @media (prefers-reduced-motion: no-preference) {
-    .activity-beam {
-      background-image: linear-gradient(
-        transparent,
-        var(--success),
-        var(--info)
-      );
-      background-position: center -1rem;
-      background-repeat: no-repeat;
-      background-size: 100% 1rem;
-      animation: activity-beam-travel 2.4s linear infinite;
-    }
+  .activity-beam-pulse {
+    animation: activity-beam-travel 1.6s linear infinite;
   }
 
   .adf {
@@ -320,13 +310,11 @@
 }
 
 @keyframes activity-beam-travel {
-  /* Travel for 2s, then pause briefly before the next pass. */
-  0% {
-    background-position: center -1rem;
+  from {
+    stroke-dashoffset: 40;
   }
-  83.333%,
-  100% {
-    background-position: center calc(100% + 1rem);
+  to {
+    stroke-dashoffset: -100;
   }
 }
 

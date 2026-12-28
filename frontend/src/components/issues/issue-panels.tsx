@@ -6,7 +6,7 @@ import {
   Pencil,
   Trash2,
 } from "lucide-react"
-import { useState, type ReactNode } from "react"
+import { useId, useState, type ReactNode } from "react"
 import { toast } from "sonner"
 import { Failure, LoadingRows, Nothing, UserAvatar } from "@/components/common"
 import {
@@ -436,6 +436,48 @@ export function CommentsPanel({
   )
 }
 
+function ActivityBeam({ index, single }: { index: number; single: boolean }) {
+  const gradient = useId()
+
+  return (
+    <span
+      aria-hidden
+      className={cn(
+        "pointer-events-none absolute top-6 left-3 w-1 -translate-x-1/2",
+        single ? "bottom-0" : "-bottom-6"
+      )}
+    >
+      <svg
+        viewBox="0 0 4 100"
+        preserveAspectRatio="none"
+        className="block size-full"
+        data-slot="activity-beam"
+      >
+        <defs>
+          <linearGradient
+            id={gradient}
+            gradientUnits="userSpaceOnUse"
+            x2="0"
+            y2="100"
+          >
+            <stop offset="0%" stopColor="var(--success)" />
+            <stop offset="100%" stopColor="var(--info)" />
+          </linearGradient>
+        </defs>
+        <path d="M2 0V100" stroke="var(--border)" strokeWidth="2" />
+        <path
+          d="M2 0V100"
+          stroke={`url(#${gradient})`}
+          strokeWidth="4"
+          strokeDasharray="40 160"
+          className="activity-beam-pulse motion-reduce:hidden"
+          style={{ animationDelay: `${-(index % 4) * 400}ms` }}
+        />
+      </svg>
+    </span>
+  )
+}
+
 export function ActivityPanel({ issueKey }: { issueKey: string }) {
   const [page, setPage] = useState(0)
   const activity = useQuery({
@@ -460,21 +502,14 @@ export function ActivityPanel({ issueKey }: { issueKey: string }) {
     <div className="flex flex-col gap-4">
       {!data.values.length && <Nothing title="No field changes yet" />}
       {!!data.values.length && (
-        <ol className="flex flex-col gap-4">
+        <ol className="flex flex-col gap-6">
           {data.values.map((entry, index) => (
             <li
               key={entry.id}
               className="relative flex items-start gap-3 text-xs only:min-h-11"
             >
               {(index < data.values.length - 1 || data.values.length === 1) && (
-                <span
-                  aria-hidden
-                  className={cn(
-                    "activity-beam pointer-events-none absolute top-6 left-3 w-1 -translate-x-1/2 rounded-full bg-border",
-                    data.values.length === 1 ? "bottom-0" : "-bottom-4"
-                  )}
-                  style={{ animationDelay: `${(index % 12) * 200}ms` }}
-                />
+                <ActivityBeam index={index} single={data.values.length === 1} />
               )}
               <UserAvatar user={entry.author} size="sm" className="bg-card" />
               <div className="min-w-0 flex-1 pt-1.5 leading-relaxed wrap-break-word text-muted-foreground">
