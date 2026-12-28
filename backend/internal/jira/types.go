@@ -3,10 +3,11 @@ package jira
 import "encoding/json"
 
 type GitLabCredentials struct {
-	BaseURL  string   `json:"baseUrl"`
-	Token    string   `json:"token"`
-	Groups   []string `json:"groups,omitempty"`
-	AutoFind bool     `json:"autoFind,omitempty"`
+	BaseURL            string   `json:"baseUrl"`
+	Token              string   `json:"token"`
+	Groups             []string `json:"groups,omitempty"`
+	AutoFind           bool     `json:"autoFind,omitempty"`
+	InsecureSkipVerify bool     `json:"insecureSkipVerify,omitempty"`
 }
 
 type Credentials struct {

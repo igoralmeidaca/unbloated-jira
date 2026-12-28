@@ -32,6 +32,7 @@ export interface GitLabSettings {
   baseUrl: string
   groups: string[]
   autoFind: boolean
+  insecureSkipVerify: boolean
 }
 export interface GitLabMergeRequest {
   id: number

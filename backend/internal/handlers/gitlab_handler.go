@@ -11,19 +11,21 @@ import (
 )
 
 type gitlabSettingsRequest struct {
-	BaseURL  string   `json:"baseUrl"`
-	Token    string   `json:"token"`
-	Groups   []string `json:"groups"`
-	AutoFind bool     `json:"autoFind"`
+	BaseURL            string   `json:"baseUrl"`
+	Token              string   `json:"token"`
+	Groups             []string `json:"groups"`
+	AutoFind           bool     `json:"autoFind"`
+	InsecureSkipVerify *bool    `json:"insecureSkipVerify"`
 }
 
 func gitlabSettingsResponse(cfg *jira.GitLabCredentials) gin.H {
 	if cfg == nil || cfg.Token == "" || cfg.BaseURL == "" {
 		return gin.H{
-			"configured": false,
-			"baseUrl":    "",
-			"groups":     []string{},
-			"autoFind":   false,
+			"configured":         false,
+			"baseUrl":            "",
+			"groups":             []string{},
+			"autoFind":           false,
+			"insecureSkipVerify": false,
 		}
 	}
 	groups := cfg.Groups
@@ -31,10 +33,11 @@ func gitlabSettingsResponse(cfg *jira.GitLabCredentials) gin.H {
 		groups = []string{}
 	}
 	return gin.H{
-		"configured": true,
-		"baseUrl":    cfg.BaseURL,
-		"groups":     groups,
-		"autoFind":   cfg.AutoFind,
+		"configured":         true,
+		"baseUrl":            cfg.BaseURL,
+		"groups":             groups,
+		"autoFind":           cfg.AutoFind,
+		"insecureSkipVerify": cfg.InsecureSkipVerify,
 	}
 }
 
@@ -79,15 +82,26 @@ func (s server) gitlabInput(c *gin.Context) (*jira.GitLabCredentials, bool) {
 		problem(c, http.StatusBadRequest, "Enter a valid GitLab API token")
 		return nil, false
 	}
+	insecureSkipVerify := false
+	if req.InsecureSkipVerify != nil {
+		insecureSkipVerify = *req.InsecureSkipVerify
+	} else if saved.GitLab != nil && saved.GitLab.BaseURL == baseURL {
+		insecureSkipVerify = saved.GitLab.InsecureSkipVerify
+	}
 	return &jira.GitLabCredentials{
-		BaseURL:  baseURL,
-		Token:    token,
-		Groups:   groups,
-		AutoFind: req.AutoFind,
+		BaseURL:            baseURL,
+		Token:              token,
+		Groups:             groups,
+		AutoFind:           req.AutoFind,
+		InsecureSkipVerify: insecureSkipVerify,
 	}, true
 }
 
 func gitlabFailure(c *gin.Context, err error) {
+	if gitlab.IsTLSError(err) {
+		problem(c, http.StatusBadGateway, `GitLab TLS certificate is untrusted. Enable "Allow untrusted certificates" in GitLab settings if this is an internal server.`)
+		return
+	}
 	var apiErr *gitlab.APIError
 	if errors.As(err, &apiErr) {
 		switch apiErr.Status {
@@ -134,7 +148,7 @@ func (s server) testGitLabSettings(c *gin.Context) {
 	if !ok {
 		return
 	}
-	u, err := gitlab.New(input.BaseURL, input.Token).Test(c.Request.Context(), input.Groups)
+	u, err := gitlab.New(input.BaseURL, input.Token, input.InsecureSkipVerify).Test(c.Request.Context(), input.Groups)
 	if err != nil {
 		gitlabFailure(c, err)
 		return
@@ -169,7 +183,7 @@ func (s server) gitlabIssueMergeRequests(c *gin.Context) {
 		problem(c, http.StatusConflict, "Configure at least one GitLab group in Settings to search merge requests")
 		return
 	}
-	mrs, groupErrors, err := gitlab.New(saved.GitLab.BaseURL, saved.GitLab.Token).SearchMergeRequests(
+	mrs, groupErrors, err := gitlab.New(saved.GitLab.BaseURL, saved.GitLab.Token, saved.GitLab.InsecureSkipVerify).SearchMergeRequests(
 		c.Request.Context(),
 		saved.GitLab.Groups,
 		searchTerm,

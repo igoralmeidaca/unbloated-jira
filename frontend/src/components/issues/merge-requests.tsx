@@ -80,6 +80,7 @@ function QuickGitLabSettings({
         token: "",
         groups,
         autoFind,
+        insecureSkipVerify: config.insecureSkipVerify,
       }),
     onSuccess: async (saved) => {
       client.setQueryData(gitlabSettingsQuery.queryKey, saved)

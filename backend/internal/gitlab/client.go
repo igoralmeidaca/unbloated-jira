@@ -3,6 +3,8 @@ package gitlab
 import (
 	"cmp"
 	"context"
+	"crypto/tls"
+	"crypto/x509"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -59,13 +61,44 @@ type Client struct {
 	http    *http.Client
 }
 
-func New(baseURL, token string) *Client {
+var (
+	defaultTransport  = trace.Transport(http.DefaultTransport)
+	insecureTransport = newInsecureTransport()
+)
+
+func newInsecureTransport() http.RoundTripper {
+	tr := http.DefaultTransport.(*http.Transport).Clone()
+	if tr.TLSClientConfig == nil {
+		tr.TLSClientConfig = &tls.Config{}
+	} else {
+		tr.TLSClientConfig = tr.TLSClientConfig.Clone()
+	}
+	tr.TLSClientConfig.InsecureSkipVerify = true
+	return trace.Transport(tr)
+}
+
+func IsTLSError(err error) bool {
+	var unknownAuth x509.UnknownAuthorityError
+	var certInvalid x509.CertificateInvalidError
+	var hostErr x509.HostnameError
+	var verifyErr *tls.CertificateVerificationError
+	return errors.As(err, &unknownAuth) ||
+		errors.As(err, &certInvalid) ||
+		errors.As(err, &hostErr) ||
+		errors.As(err, &verifyErr)
+}
+
+func New(baseURL, token string, insecureSkipVerify bool) *Client {
+	transport := defaultTransport
+	if insecureSkipVerify {
+		transport = insecureTransport
+	}
 	return &Client{
 		baseURL: strings.TrimRight(strings.TrimSpace(baseURL), "/"),
 		token:   token,
 		http: &http.Client{
 			Timeout:       25 * time.Second,
-			Transport:     trace.Transport(http.DefaultTransport),
+			Transport:     transport,
 			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 		},
 	}

@@ -207,4 +207,70 @@ func TestGitLabSettingsAndMergeRequestsHandlers(t *testing.T) {
 	if !strings.Contains(string(me), `"gitlabConfigured":false`) || !strings.Contains(string(me), `"tempoConfigured":true`) {
 		t.Fatalf("disconnect GitLab did not clear GitLab or preserve Tempo: %s", me)
 	}
+
+	// Self-signed TLS GitLab server: rejected when insecureSkipVerify is false, succeeds when true
+	tlsGitlabSrv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("PRIVATE-TOKEN") != "glpat-tls" {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		switch {
+		case r.RequestURI == "/api/v4/user":
+			_, _ = w.Write([]byte(`{"username":"tlsalice","name":"TLS Alice"}`))
+		case r.RequestURI == "/api/v4/groups/corp?with_projects=false":
+			_, _ = w.Write([]byte(`{"id":1}`))
+		case strings.HasPrefix(r.RequestURI, "/api/v4/groups/corp/merge_requests?"):
+			_, _ = w.Write([]byte(`[{
+				"id": 701,
+				"iid": 9,
+				"project_id": 2,
+				"title": "PRODUCT-22041 tls fix",
+				"state": "opened",
+				"web_url": "https://gitlab.internal/corp/svc/-/merge_requests/9",
+				"updated_at": "2026-04-01T10:00:00Z",
+				"references": {"full": "corp/svc!9"}
+			}]`))
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer tlsGitlabSrv.Close()
+
+	strictTest, _ := json.Marshal(map[string]any{
+		"baseUrl":            tlsGitlabSrv.URL,
+		"token":              "glpat-tls",
+		"groups":             []string{"corp"},
+		"insecureSkipVerify": false,
+	})
+	tlsErr := request("POST", "/api/settings/gitlab/test", string(strictTest), 502)
+	if !strings.Contains(string(tlsErr), "Allow untrusted certificates") {
+		t.Fatalf("expected actionable TLS error, got: %s", tlsErr)
+	}
+
+	insecureSave, _ := json.Marshal(map[string]any{
+		"baseUrl":            tlsGitlabSrv.URL,
+		"token":              "glpat-tls",
+		"groups":             []string{"corp"},
+		"autoFind":           false,
+		"insecureSkipVerify": true,
+	})
+	savedTLS := request("PUT", "/api/settings/gitlab", string(insecureSave), 200)
+	if !strings.Contains(string(savedTLS), `"insecureSkipVerify":true`) {
+		t.Fatalf("expected insecureSkipVerify=true in response: %s", savedTLS)
+	}
+	// Updating without insecureSkipVerify field preserves saved value
+	partialUpdate, _ := json.Marshal(map[string]any{
+		"baseUrl":  tlsGitlabSrv.URL,
+		"token":    "",
+		"groups":   []string{"corp"},
+		"autoFind": true,
+	})
+	updatedTLS := request("PUT", "/api/settings/gitlab", string(partialUpdate), 200)
+	if !strings.Contains(string(updatedTLS), `"insecureSkipVerify":true`) {
+		t.Fatalf("partial update reset insecureSkipVerify: %s", updatedTLS)
+	}
+	tlsMRs := request("GET", "/api/gitlab/issues/PRODUCT-22041/merge-requests", "", 200)
+	if !strings.Contains(string(tlsMRs), `"projectName":"svc"`) {
+		t.Fatalf("expected MR from self-signed GitLab server, got: %s", tlsMRs)
+	}
 }

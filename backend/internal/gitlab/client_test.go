@@ -123,7 +123,7 @@ func TestClientTestChecksUserAndNestedGroups(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	c := New(srv.URL, "glpat-secret")
+	c := New(srv.URL, "glpat-secret", false)
 	u, err := c.Test(context.Background(), []string{"org/platform"})
 	if err != nil || u.Username != "jdoe" || u.Name != "Jane Doe" {
 		t.Fatalf("Test success: got (%+v, %v)", u, err)
@@ -136,7 +136,7 @@ func TestClientTestChecksUserAndNestedGroups(t *testing.T) {
 		t.Fatal("expected error when a group is missing")
 	}
 
-	bad := New(srv.URL, "wrong")
+	bad := New(srv.URL, "wrong", false)
 	if _, err := bad.Test(context.Background(), nil); err == nil {
 		t.Fatal("expected auth error")
 	}
@@ -220,7 +220,7 @@ func TestSearchMergeRequestsNormalizeDedupeSortAndPartialErrors(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	c := New(srv.URL, "glpat-secret")
+	c := New(srv.URL, "glpat-secret", false)
 	mrs, groupErrs, err := c.SearchMergeRequests(context.Background(), []string{"org/core", "org/other", "missing"}, "22674")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -251,7 +251,7 @@ func TestSearchMergeRequestsNormalizeDedupeSortAndPartialErrors(t *testing.T) {
 	}
 
 	// Auth failure -> returns 401 APIError
-	bad := New(srv.URL, "wrong")
+	bad := New(srv.URL, "wrong", false)
 	_, _, err = bad.SearchMergeRequests(context.Background(), []string{"org/core"}, "22674")
 	var apiErr *APIError
 	if !errors.As(err, &apiErr) || apiErr.Status != http.StatusUnauthorized {
@@ -275,7 +275,7 @@ func TestClientTestPrefersRealErrorOverCancellation(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	c := New(srv.URL, "glpat-secret")
+	c := New(srv.URL, "glpat-secret", false)
 	_, err := c.Test(context.Background(), []string{"slow", "missing"})
 	var apiErr *APIError
 	if !errors.As(err, &apiErr) || apiErr.Status != http.StatusNotFound {
@@ -321,7 +321,7 @@ func TestSearchMergeRequestsSanitizesWebURLPartial403AndRedirects(t *testing.T) 
 	}))
 	defer srv.Close()
 
-	c := New(srv.URL, "glpat-secret")
+	c := New(srv.URL, "glpat-secret", false)
 	mrs, groupErrs, err := c.SearchMergeRequests(context.Background(), []string{"ok", "forbidden"}, "123")
 	if err != nil {
 		t.Fatalf("partial 403 should not fail entire search: %v", err)
@@ -350,5 +350,43 @@ func TestSearchMergeRequestsSanitizesWebURLPartial403AndRedirects(t *testing.T) 
 	_, _, err = c.SearchMergeRequests(context.Background(), []string{"redirect"}, "123")
 	if !errors.As(err, &apiErr) || apiErr.Status != http.StatusMovedPermanently || !strings.Contains(apiErr.Message, "redirected") {
 		t.Fatalf("expected clear 301 redirect error, got %v", err)
+	}
+}
+
+func TestClientInsecureSkipVerifyWithSelfSignedTLS(t *testing.T) {
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.RequestURI == "/api/v4/user":
+			_ = json.NewEncoder(w).Encode(User{Username: "tlsuser", Name: "TLS User"})
+		case strings.HasPrefix(r.RequestURI, "/api/v4/groups/internal/merge_requests?"):
+			_, _ = w.Write([]byte(`[{
+				"id": 9001,
+				"iid": 5,
+				"project_id": 1,
+				"title": "Internal MR",
+				"state": "opened",
+				"web_url": "https://gitlab.internal/internal/app/-/merge_requests/5",
+				"updated_at": "2026-03-02T10:00:00Z",
+				"references": {"full": "internal/app!5"}
+			}]`))
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer srv.Close()
+
+	strict := New(srv.URL, "glpat-secret", false)
+	if _, err := strict.Test(context.Background(), nil); err == nil || !IsTLSError(err) {
+		t.Fatalf("expected TLS verification error with strict client, got %v", err)
+	}
+
+	insecure := New(srv.URL, "glpat-secret", true)
+	u, err := insecure.Test(context.Background(), nil)
+	if err != nil || u.Username != "tlsuser" {
+		t.Fatalf("expected insecure client Test to succeed, got (%+v, %v)", u, err)
+	}
+	mrs, _, err := insecure.SearchMergeRequests(context.Background(), []string{"internal"}, "22041")
+	if err != nil || len(mrs) != 1 || mrs[0].ProjectName != "app" {
+		t.Fatalf("expected insecure client SearchMergeRequests to succeed, got (%+v, %v)", mrs, err)
 	}
 }

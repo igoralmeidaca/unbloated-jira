@@ -553,7 +553,7 @@ function GitLabIntegration() {
   if (query.isError) return <Failure error={query.error} />
   return (
     <GitLabForm
-      key={`${query.data.configured}:${query.data.baseUrl}:${query.data.groups.join(",")}:${query.data.autoFind}`}
+      key={`${query.data.configured}:${query.data.baseUrl}:${query.data.groups.join(",")}:${query.data.autoFind}:${query.data.insecureSkipVerify}`}
       config={query.data}
     />
   )
@@ -564,6 +564,9 @@ function GitLabForm({ config }: { config: GitLabSettings }) {
   const [token, setToken] = useState("")
   const [groups, setGroups] = useState<string[]>(config.groups)
   const [autoFind, setAutoFind] = useState(config.autoFind)
+  const [insecureSkipVerify, setInsecureSkipVerify] = useState(
+    config.insecureSkipVerify
+  )
   const client = useQueryClient()
 
   const request = useMutation({
@@ -583,6 +586,7 @@ function GitLabForm({ config }: { config: GitLabSettings }) {
               token,
               groups,
               autoFind,
+              insecureSkipVerify,
             }),
           }
         case "test":
@@ -591,7 +595,7 @@ function GitLabForm({ config }: { config: GitLabSettings }) {
             data: await api<{ user: { username: string; name: string } }>(
               "/settings/gitlab/test",
               "POST",
-              { baseUrl, token, groups, autoFind }
+              { baseUrl, token, groups, autoFind, insecureSkipVerify }
             ),
           }
         case "disconnect":
@@ -628,6 +632,7 @@ function GitLabForm({ config }: { config: GitLabSettings }) {
         baseUrl: "",
         groups: [],
         autoFind: false,
+        insecureSkipVerify: false,
       })
       client.setQueryData<Viewer>(
         viewerQuery.queryKey,
@@ -744,6 +749,23 @@ function GitLabForm({ config }: { config: GitLabSettings }) {
                 checked={autoFind}
                 disabled={busy}
                 onCheckedChange={setAutoFind}
+              />
+            </Field>
+            <Field orientation="horizontal" data-disabled={busy || undefined}>
+              <FieldContent>
+                <FieldLabel htmlFor="gitlab-insecure-skip-verify">
+                  Allow untrusted certificates
+                </FieldLabel>
+                <FieldDescription>
+                  Skip TLS certificate verification for self-hosted GitLab
+                  instances using self-signed or private certificates.
+                </FieldDescription>
+              </FieldContent>
+              <Switch
+                id="gitlab-insecure-skip-verify"
+                checked={insecureSkipVerify}
+                disabled={busy}
+                onCheckedChange={setInsecureSkipVerify}
               />
             </Field>
           </FieldGroup>
