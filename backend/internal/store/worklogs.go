@@ -223,18 +223,6 @@ ON CONFLICT(user_id,tempo_worklog_id) WHERE tempo_worklog_id IS NOT NULL AND tem
 	return counts, nil
 }
 
-func (s *SQLite) UpdateWorkLog(ctx context.Context, userID, id string, change WorkLogFields) error {
-	if err := validateWorkLog(change); err != nil {
-		return err
-	}
-	err := affected(s.db.ExecContext(ctx, "UPDATE work_logs SET classification_id=?,seconds=?,worked_date=?,note=?,updated_at=? WHERE user_id=? AND id=?",
-		change.ClassificationID, change.Seconds, change.WorkedDate, change.Note, time.Now().UTC(), userID, id))
-	if sqliteConstraint(err, 787) {
-		return ErrInvalid
-	}
-	return err
-}
-
 func (s *SQLite) DeleteWorkLog(ctx context.Context, userID, id string) error {
 	return affected(s.db.ExecContext(ctx, "DELETE FROM work_logs WHERE user_id=? AND id=?", userID, id))
 }

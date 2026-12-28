@@ -107,15 +107,13 @@ func TestLocalWorkLogEndpoints(t *testing.T) {
 	}
 	id := logs[0].ID
 	change := `{"classificationId":"` + custom.ID + `","workedDate":"2027-01-02","seconds":7200,"note":"Updated"}`
-	app.request(t, "PUT", "/work-logs/"+id, change, 204)
-	app.request(t, "DELETE", "/classifications/development", "", 204)
-	summary := readWorkLogJSON[store.WorkLogSummary](t, app.request(t, "GET", "/work-logs/summary?mode=year&period=2027", "", 200))
-	if summary.TotalSeconds != 7200 || summary.EntryCount != 1 || summary.DistinctTicketCount != 1 || len(summary.Buckets) != 12 || summary.Buckets[0].ByClassification[custom.ID] != 1 {
+	app.request(t, "PUT", "/work-logs/"+id, change, 404)
+	summary := readWorkLogJSON[store.WorkLogSummary](t, app.request(t, "GET", "/work-logs/summary?mode=year&period=2026", "", 200))
+	if summary.TotalSeconds != 3600 || summary.EntryCount != 1 || summary.DistinctTicketCount != 1 || len(summary.Buckets) != 12 || summary.Buckets[11].ByClassification["development"] != 1 {
 		t.Fatalf("summary: %+v", summary)
 	}
 	alice := app.cookie
 	app.register(t, "bob")
-	app.request(t, "PUT", "/work-logs/"+id, change, 404)
 	app.request(t, "DELETE", "/work-logs/"+id, "", 404)
 	app.request(t, "DELETE", "/classifications/"+custom.ID, "", 404)
 	if found := readWorkLogJSON[[]store.WorkLog](t, app.request(t, "GET", "/work-logs", "", 200)); len(found) != 0 {
@@ -123,6 +121,7 @@ func TestLocalWorkLogEndpoints(t *testing.T) {
 	}
 	app.cookie = alice
 	app.request(t, "DELETE", "/work-logs/"+id, "", 204)
+	app.request(t, "DELETE", "/classifications/development", "", 204)
 	app.request(t, "DELETE", "/classifications/"+custom.ID, "", 204)
 }
 

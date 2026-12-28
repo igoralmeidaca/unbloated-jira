@@ -94,13 +94,6 @@ func (s server) confirmWorkLogs(c *gin.Context) {
 	result(c, 200, counts, err)
 }
 
-func (s server) updateWorkLog(c *gin.Context) {
-	var req store.WorkLogFields
-	if body(c, &req) {
-		result(c, 204, nil, s.store.UpdateWorkLog(c.Request.Context(), user(c).ID, c.Param("id"), req))
-	}
-}
-
 func (s server) deleteWorkLog(c *gin.Context) {
 	result(c, 204, nil, s.store.DeleteWorkLog(c.Request.Context(), user(c).ID, c.Param("id")))
 }

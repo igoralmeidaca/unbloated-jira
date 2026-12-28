@@ -23,6 +23,7 @@ export interface Preferences {
   issueTemplates: Record<string, string>
   timeTracking: TimeTrackingPreference
   groupByStatus: boolean
+  groupWorkLogsByDay: boolean
   pinnedDetailCards: PinnedDetailCards
 }
 export type PreferenceUpdate = Partial<

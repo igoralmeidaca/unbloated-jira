@@ -111,16 +111,18 @@ export function WorkBreakdownCard() {
                   {period.mode === "month" ? period.monthName : period.label}
                 </p>
               </div>
-              <p className="flex flex-wrap items-baseline gap-x-1.5 gap-y-1 text-muted-foreground">
-                <strong className="text-3xl font-bold tracking-tight text-foreground tabular-nums">
-                  {formatDuration(summary.data.totalSeconds)}
-                </strong>
-                <span>
-                  across {summary.data.entryCount} synced{" "}
-                  {summary.data.entryCount === 1 ? "entry" : "entries"}
-                </span>
-              </p>
-              <TimeBar summary={summary.data} />
+              <div className="flex flex-col gap-3 lg:flex-1 lg:justify-center">
+                <p className="flex flex-wrap items-baseline gap-x-1.5 gap-y-1 text-muted-foreground">
+                  <strong className="text-3xl font-bold tracking-tight text-foreground tabular-nums">
+                    {formatDuration(summary.data.totalSeconds)}
+                  </strong>
+                  <span>
+                    across {summary.data.entryCount} synced{" "}
+                    {summary.data.entryCount === 1 ? "entry" : "entries"}
+                  </span>
+                </p>
+                <TimeBar summary={summary.data} />
+              </div>
             </section>
           </div>
         )}
@@ -148,14 +150,14 @@ export function WorkBreakdownCard() {
 
 function TimeBar({ summary }: { summary: WorkLogSummary }) {
   if (!summary.entryCount)
-    return <div className="h-14 rounded-lg bg-muted" aria-hidden="true" />
+    return <div className="h-10 rounded-lg bg-muted" aria-hidden="true" />
   const percent = new Intl.NumberFormat(undefined, {
     style: "percent",
     maximumFractionDigits: 1,
   })
   return (
     <div
-      className="flex h-14 gap-0.5 overflow-hidden rounded-lg bg-card"
+      className="flex h-10 gap-0.5 overflow-hidden rounded-lg bg-card"
       aria-label="Time spent by classification"
     >
       {summary.byClassification.map((item) => {

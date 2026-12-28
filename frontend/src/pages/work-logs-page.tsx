@@ -1,6 +1,15 @@
-import { useId, useState } from "react"
+import { Fragment, useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { Pencil, Plus, Trash2 } from "lucide-react"
+import {
+  ArrowDown,
+  ArrowUp,
+  ChevronDown,
+  ChevronsUpDown,
+  Pencil,
+  Plus,
+  Settings,
+  Trash2,
+} from "lucide-react"
 import { Link } from "react-router-dom"
 import { toast } from "sonner"
 import {
@@ -31,22 +40,20 @@ import {
 } from "@/components/ui/card"
 import {
   Dialog,
-  DialogClose,
   DialogContent,
   DialogDescription,
-  DialogFooter,
   DialogHeader,
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog"
+import { Field, FieldGroup, FieldLabel } from "@/components/ui/field"
 import {
-  Field,
-  FieldDescription,
-  FieldGroup,
-  FieldLabel,
-} from "@/components/ui/field"
-import { Input } from "@/components/ui/input"
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover"
 import { Spinner } from "@/components/ui/spinner"
+import { Switch } from "@/components/ui/switch"
 import {
   Table,
   TableBody,
@@ -56,7 +63,6 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { Textarea } from "@/components/ui/textarea"
 import {
   ClassificationForm,
   ClassificationSelect,
@@ -68,15 +74,16 @@ import {
 } from "@/components/work-logs/period-controls"
 import { SyncTempoDialog } from "@/components/work-logs/sync-tempo-dialog"
 import { usePageTitle } from "@/hooks/use-page-title"
+import { usePreferences } from "@/hooks/use-preferences"
 import {
   classificationsQuery,
   workLogsQuery,
   type Classification,
   type WorkLog,
-  type WorkLogFields,
 } from "@/hooks/use-work-logs"
 import { api } from "@/lib/api"
-import { formatDuration, parseDuration } from "@/lib/work-colors"
+import { cn, dateLabel } from "@/lib/utils"
+import { formatDuration } from "@/lib/work-colors"
 
 export function WorkLogsPage() {
   usePageTitle("Work logs")
@@ -115,117 +122,286 @@ export function WorkLogsPage() {
   )
 }
 
+const columns = [
+  ["issueKey", "Ticket", "26%"],
+  ["note", "Note", "auto"],
+  ["workedDate", "Date", "8rem"],
+  ["classification", "Classification", "10.5rem"],
+  ["seconds", "Duration", "7.5rem"],
+] as const
+
+type WorkLogColumn = (typeof columns)[number][0]
+
 function ConfirmedLogs({
   classifications,
 }: {
   classifications?: Classification[]
 }) {
   const period = useWorkPeriod()
+  const { preferences, save } = usePreferences()
   const [classification, setClassification] = useState("")
   const [text, setText] = useState("")
+  const [sort, setSort] = useState<{
+    column: WorkLogColumn
+    direction: "ascending" | "descending"
+  }>()
+  const [collapsedDays, setCollapsedDays] = useState(() => new Set<string>())
+  const groupByDay = preferences.data?.groupWorkLogsByDay ?? true
+  const byId = new Map(classifications?.map((item) => [item.id, item]))
   const activeClassification =
-    !classifications || classifications.some(({ id }) => id === classification)
-      ? classification
-      : ""
+    !classifications || byId.has(classification) ? classification : ""
   const logs = useQuery(
     workLogsQuery(period.mode, period.period, activeClassification, text.trim())
   )
   const total = logs.data?.reduce((sum, item) => sum + item.seconds, 0) ?? 0
+  const rows = logs.data ?? []
+  const ordered = sort
+    ? rows.toSorted((a, b) => {
+        const { column, direction } = sort
+        const order = direction === "ascending" ? 1 : -1
+        if (column === "seconds") return (a.seconds - b.seconds) * order
+        if (column === "classification") {
+          return (
+            (byId.get(a.classificationId)?.name ?? "").localeCompare(
+              byId.get(b.classificationId)?.name ?? ""
+            ) * order
+          )
+        }
+        return (
+          a[column].localeCompare(b[column], undefined, {
+            numeric: column === "issueKey",
+            sensitivity: "base",
+          }) * order
+        )
+      })
+    : rows
+  const days = new Map<string, { rows: WorkLog[]; seconds: number }>()
+  if (groupByDay) {
+    for (const row of ordered) {
+      const group = days.get(row.workedDate) ?? { rows: [], seconds: 0 }
+      group.rows.push(row)
+      group.seconds += row.seconds
+      days.set(row.workedDate, group)
+    }
+  }
+  const dayGroups = Array.from(days.entries()).sort(([a], [b]) =>
+    sort?.column === "workedDate" && sort.direction === "ascending"
+      ? a.localeCompare(b)
+      : b.localeCompare(a)
+  )
+
+  function setColumnSort(column: WorkLogColumn) {
+    setSort((old) =>
+      old?.column !== column
+        ? { column, direction: "ascending" }
+        : old.direction === "ascending"
+          ? { column, direction: "descending" }
+          : undefined
+    )
+  }
+
+  function toggleDay(day: string) {
+    setCollapsedDays((old) => {
+      const next = new Set(old)
+      if (next.has(day)) next.delete(day)
+      else next.add(day)
+      return next
+    })
+  }
+
+  function renderRow(row: WorkLog) {
+    const item = byId.get(row.classificationId)
+    return (
+      <TableRow key={row.id}>
+        <TableCell className="overflow-hidden px-3">
+          <Link
+            className="font-mono text-xs font-medium text-brand hover:underline"
+            to={`/issues/${encodeURIComponent(row.issueKey)}`}
+          >
+            {row.issueKey}
+          </Link>
+          <div
+            className="truncate text-xs text-muted-foreground"
+            title={row.issueSummary}
+          >
+            {row.issueSummary}
+          </div>
+        </TableCell>
+        <TableCell
+          className="truncate px-3 text-xs text-muted-foreground"
+          title={row.note}
+        >
+          {row.note || "—"}
+        </TableCell>
+        <TableCell className="px-3 text-xs text-muted-foreground">
+          <time dateTime={row.workedDate}>
+            {dateLabel(row.workedDate)?.text ?? row.workedDate}
+          </time>
+        </TableCell>
+        <TableCell className="overflow-hidden px-3">
+          {item && (
+            <Badge variant="secondary" className="max-w-full">
+              <ColorDot color={item.color} />
+              <span className="truncate" title={item.name}>
+                {item.name}
+              </span>
+            </Badge>
+          )}
+        </TableCell>
+        <TableCell className="px-3 text-xs text-muted-foreground tabular-nums">
+          {formatDuration(row.seconds)}
+        </TableCell>
+        <TableCell className="px-3 text-right">
+          <DeleteItem
+            path={`/work-logs/${encodeURIComponent(row.id)}`}
+            title="Delete work log"
+            description={`Remove the ${formatDuration(row.seconds)} entry for ${row.issueKey} from your confirmed logs?`}
+          />
+        </TableCell>
+      </TableRow>
+    )
+  }
+
   return (
     <Card>
-      <CardHeader className="flex flex-wrap items-center justify-between gap-3">
+      <CardHeader>
         <PeriodControls period={period} />
-        <FieldGroup className="flex w-auto flex-row flex-wrap gap-2">
-          <Field className="w-auto">
-            <ClassificationSelect
-              value={activeClassification}
-              onChange={setClassification}
-              items={classifications ?? []}
-              all
-              disabled={!classifications}
-              label="Filter by classification"
-            />
-          </Field>
-          <SearchBox
-            className="w-auto"
-            label="Search tickets"
-            value={text}
-            onChange={setText}
-          />
-        </FieldGroup>
       </CardHeader>
-      <CardContent>
-        {logs.isPending && <LoadingRows count={4} />}
-        {logs.isError && <Failure error={logs.error} />}
-        {logs.data?.length === 0 && (
-          <Nothing title="No confirmed work logs for these filters" />
-        )}
-        {Boolean(logs.data?.length) && (
-          <div className="rounded-lg border">
-            <Table>
+      <CardContent className="min-w-0">
+        <div className="overflow-hidden rounded-lg border">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b px-3 py-2">
+            <div className="flex min-w-0 flex-[1_1_28rem] flex-wrap gap-2">
+              <FieldGroup className="max-w-full min-w-0 sm:w-56">
+                <SearchBox
+                  label="Search tickets"
+                  value={text}
+                  onChange={setText}
+                />
+              </FieldGroup>
+              <FieldGroup className="max-w-full min-w-0 sm:w-52">
+                <Field>
+                  <ClassificationSelect
+                    value={activeClassification}
+                    onChange={setClassification}
+                    items={classifications ?? []}
+                    all
+                    disabled={!classifications}
+                    label="Filter by classification"
+                  />
+                </Field>
+              </FieldGroup>
+            </div>
+            <div className="ml-auto flex items-center gap-2">
+              <WorkLogTableSettings
+                groupByDay={groupByDay}
+                disabled={!preferences.isSuccess || save.isPending}
+                onToggleGroup={(value) =>
+                  save.mutate({ groupWorkLogsByDay: value })
+                }
+              />
+            </div>
+          </div>
+          {logs.isPending && <LoadingRows count={4} />}
+          {logs.isError && (
+            <div className="p-3">
+              <Failure error={logs.error} />
+            </div>
+          )}
+          {logs.data?.length === 0 && (
+            <Nothing title="No confirmed work logs for these filters" />
+          )}
+          {rows.length > 0 && (
+            <Table className="min-w-[50rem] table-fixed">
+              <colgroup>
+                {columns.map(([column, , width]) => (
+                  <col key={column} style={{ width }} />
+                ))}
+                <col style={{ width: "5rem" }} />
+              </colgroup>
               <TableHeader>
                 <TableRow>
-                  <TableHead>Ticket</TableHead>
-                  <TableHead>Date</TableHead>
-                  <TableHead>Classification</TableHead>
-                  <TableHead>Duration</TableHead>
-                  <TableHead>Note</TableHead>
-                  <TableHead className="text-right">Actions</TableHead>
+                  {columns.map(([column, label]) => {
+                    const direction =
+                      sort?.column === column ? sort.direction : undefined
+                    const Icon =
+                      direction === "ascending"
+                        ? ArrowUp
+                        : direction === "descending"
+                          ? ArrowDown
+                          : ChevronsUpDown
+                    return (
+                      <TableHead
+                        key={column}
+                        className="relative overflow-hidden pr-4 pl-3 text-xs"
+                        aria-sort={direction}
+                      >
+                        <Button
+                          variant="ghost"
+                          size="xs"
+                          className="-ml-2 max-w-full"
+                          onClick={() => setColumnSort(column)}
+                        >
+                          <span className="truncate">{label}</span>
+                          <Icon data-icon="inline-end" />
+                        </Button>
+                      </TableHead>
+                    )
+                  })}
+                  <TableHead className="px-3 text-right text-xs">
+                    Actions
+                  </TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {logs.data?.map((row) => {
-                  const item = classifications?.find(
-                    ({ id }) => id === row.classificationId
-                  )
-                  return (
-                    <TableRow key={row.id}>
-                      <TableCell className="min-w-40 whitespace-normal">
-                        <Link
-                          className="font-medium underline-offset-4 hover:underline"
-                          to={`/issues/${encodeURIComponent(row.issueKey)}`}
-                        >
-                          {row.issueKey}
-                        </Link>
-                        <div className="text-muted-foreground">
-                          {row.issueSummary}
-                        </div>
-                      </TableCell>
-                      <TableCell>{row.workedDate}</TableCell>
-                      <TableCell>
-                        {item && (
-                          <Badge variant="secondary">
-                            <ColorDot color={item.color} /> {item.name}
-                          </Badge>
-                        )}
-                      </TableCell>
-                      <TableCell>{formatDuration(row.seconds)}</TableCell>
-                      <TableCell className="max-w-56 truncate" title={row.note}>
-                        {row.note || "—"}
-                      </TableCell>
-                      <TableCell>
-                        <div className="flex justify-end gap-1">
-                          <EditWorkLog
-                            item={row}
-                            classifications={classifications ?? []}
-                          />
-                          <DeleteItem
-                            path={`/work-logs/${encodeURIComponent(row.id)}`}
-                            title="Delete work log"
-                            description={`Remove the ${formatDuration(row.seconds)} entry for ${row.issueKey} from your confirmed logs?`}
-                          />
-                        </div>
-                      </TableCell>
-                    </TableRow>
-                  )
-                })}
+                {groupByDay
+                  ? dayGroups.map(([day, group]) => {
+                      const collapsed = collapsedDays.has(day)
+                      return (
+                        <Fragment key={day}>
+                          <TableRow className="bg-tray/70 hover:bg-tray/70">
+                            <TableCell
+                              colSpan={columns.length + 1}
+                              className="h-9 px-3 py-0"
+                            >
+                              <button
+                                type="button"
+                                aria-expanded={!collapsed}
+                                onClick={() => toggleDay(day)}
+                                className="-ml-1 flex max-w-full items-center gap-2 rounded-lg px-1 py-1 text-sm font-medium hover:bg-muted"
+                              >
+                                <ChevronDown
+                                  className={cn(
+                                    "size-3.5 shrink-0 text-muted-foreground transition-transform",
+                                    collapsed && "-rotate-90"
+                                  )}
+                                />
+                                <time dateTime={day}>
+                                  {dateLabel(day)?.text ?? day}
+                                </time>
+                                <span className="text-xs font-normal text-subtle-foreground tabular-nums">
+                                  {group.rows.length}{" "}
+                                  {group.rows.length === 1
+                                    ? "entry"
+                                    : "entries"}
+                                </span>
+                                <span className="text-xs font-normal text-subtle-foreground tabular-nums">
+                                  {formatDuration(group.seconds)}
+                                </span>
+                              </button>
+                            </TableCell>
+                          </TableRow>
+                          {!collapsed && group.rows.map(renderRow)}
+                        </Fragment>
+                      )
+                    })
+                  : ordered.map(renderRow)}
               </TableBody>
             </Table>
-          </div>
-        )}
+          )}
+        </div>
       </CardContent>
       {logs.data && (
-        <CardFooter className="justify-between gap-3 border-t">
+        <CardFooter className="justify-between gap-3 border-t tabular-nums">
           <span>
             {logs.data.length} {logs.data.length === 1 ? "entry" : "entries"}
           </span>
@@ -236,143 +412,47 @@ function ConfirmedLogs({
   )
 }
 
-function EditWorkLog({
-  item,
-  classifications,
+function WorkLogTableSettings({
+  groupByDay,
+  disabled,
+  onToggleGroup,
 }: {
-  item: WorkLog
-  classifications: Classification[]
+  groupByDay: boolean
+  disabled: boolean
+  onToggleGroup: (value: boolean) => void
 }) {
-  const [open, setOpen] = useState(false)
+  const groupToggleId = "work-logs-group-by-day"
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger asChild>
+    <Popover>
+      <PopoverTrigger asChild>
         <Button
-          size="icon-sm"
-          variant="ghost"
-          aria-label={`Edit work log for ${item.issueKey}`}
-          disabled={!classifications.length}
+          variant="outline"
+          size="sm"
+          aria-label="Table settings"
+          title="Table settings"
         >
-          <Pencil data-icon="inline-start" />
+          <Settings data-icon="inline-start" />
+          Settings
         </Button>
-      </DialogTrigger>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>Edit work log</DialogTitle>
-          <DialogDescription>
-            {item.issueKey} {item.issueSummary}
-          </DialogDescription>
-        </DialogHeader>
-        {open && (
-          <WorkLogForm
-            item={item}
-            classifications={classifications}
-            onSaved={() => setOpen(false)}
-          />
-        )}
-      </DialogContent>
-    </Dialog>
-  )
-}
-
-function WorkLogForm({
-  item,
-  classifications,
-  onSaved,
-}: {
-  item: WorkLog
-  classifications: Classification[]
-  onSaved: () => void
-}) {
-  const fieldId = useId()
-  const [duration, setDuration] = useState(formatDuration(item.seconds))
-  const [classificationId, setClassification] = useState(item.classificationId)
-  const [workedDate, setWorkedDate] = useState(item.workedDate)
-  const [note, setNote] = useState(item.note)
-  const client = useQueryClient()
-  const seconds = parseDuration(duration)
-  const save = useMutation({
-    mutationFn: (fields: WorkLogFields) =>
-      api<void>(`/work-logs/${encodeURIComponent(item.id)}`, "PUT", fields),
-    onSuccess: () => {
-      void client.invalidateQueries({ queryKey: ["work-logs"] })
-      toast.success("Work log updated")
-      onSaved()
-    },
-  })
-  return (
-    <form
-      className="flex flex-col gap-4"
-      onSubmit={(event) => {
-        event.preventDefault()
-        if (seconds && workedDate && classificationId && !save.isPending) {
-          save.mutate({ classificationId, seconds, workedDate, note })
-        }
-      }}
-    >
-      <FieldGroup>
-        <Field data-invalid={seconds === null || undefined}>
-          <FieldLabel htmlFor={`${fieldId}-time`}>Duration</FieldLabel>
-          <Input
-            id={`${fieldId}-time`}
-            required
-            value={duration}
-            aria-invalid={seconds === null}
-            aria-describedby={`${fieldId}-time-help`}
-            onChange={(event) => setDuration(event.target.value)}
-          />
-          <FieldDescription id={`${fieldId}-time-help`}>
-            Use a duration such as 1h 30m.
-          </FieldDescription>
-        </Field>
-        <Field>
-          <FieldLabel htmlFor={`${fieldId}-class`}>Classification</FieldLabel>
-          <ClassificationSelect
-            id={`${fieldId}-class`}
-            label="Classification"
-            value={classificationId}
-            onChange={setClassification}
-            items={classifications}
-          />
-        </Field>
-        <Field>
-          <FieldLabel htmlFor={`${fieldId}-date`}>Date</FieldLabel>
-          <Input
-            id={`${fieldId}-date`}
-            type="date"
-            required
-            value={workedDate}
-            onChange={(event) => setWorkedDate(event.target.value)}
-          />
-        </Field>
-        <Field>
-          <FieldLabel htmlFor={`${fieldId}-note`}>Note</FieldLabel>
-          <Textarea
-            id={`${fieldId}-note`}
-            value={note}
-            onChange={(event) => setNote(event.target.value)}
-          />
-        </Field>
-      </FieldGroup>
-      {save.isError && (
-        <Failure title="Couldn’t update work log" error={save.error} />
-      )}
-      <DialogFooter>
-        <DialogClose asChild>
-          <Button type="button" variant="outline" disabled={save.isPending}>
-            Cancel
-          </Button>
-        </DialogClose>
-        <Button
-          type="submit"
-          disabled={
-            !seconds || !workedDate || !classificationId || save.isPending
-          }
-        >
-          {save.isPending && <Spinner data-icon="inline-start" />} Save changes
-        </Button>
-      </DialogFooter>
-    </form>
+      </PopoverTrigger>
+      <PopoverContent align="end" className="w-60">
+        <FieldGroup className="gap-3">
+          <Field
+            orientation="horizontal"
+            className="justify-between"
+            data-disabled={disabled || undefined}
+          >
+            <FieldLabel htmlFor={groupToggleId}>Group by day</FieldLabel>
+            <Switch
+              id={groupToggleId}
+              checked={groupByDay}
+              disabled={disabled}
+              onCheckedChange={onToggleGroup}
+            />
+          </Field>
+        </FieldGroup>
+      </PopoverContent>
+    </Popover>
   )
 }
 

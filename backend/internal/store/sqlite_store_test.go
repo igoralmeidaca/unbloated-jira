@@ -190,12 +190,15 @@ func TestPreferencesMigrateAndRemainUserScoped(t *testing.T) {
 		t.Fatal(err)
 	}
 	legacy, err := db.Preferences(ctx, "alice")
-	if err != nil || len(legacy.PinnedBoards) != 0 || legacy.Columns.Widths == nil {
+	if err != nil || len(legacy.PinnedBoards) != 0 || legacy.Columns.Widths == nil || !legacy.GroupWorkLogsByDay {
 		t.Fatalf("legacy preferences: %+v %v", legacy, err)
 	}
 	pins := []string{"7"}
-	first, err := db.SavePreferences(ctx, "alice", PreferenceUpdate{PinnedBoards: &pins, BoardViews: map[string]string{"7": "kanban"}})
-	if err != nil || len(first.PinnedBoards) != 1 {
+	disabled := false
+	first, err := db.SavePreferences(ctx, "alice", PreferenceUpdate{
+		PinnedBoards: &pins, BoardViews: map[string]string{"7": "kanban"}, GroupWorkLogsByDay: &disabled,
+	})
+	if err != nil || len(first.PinnedBoards) != 1 || first.GroupWorkLogsByDay || !first.GroupByStatus {
 		t.Fatalf("saving migrated preferences: %+v %v", first, err)
 	}
 	second, err := db.SavePreferences(ctx, "alice", PreferenceUpdate{
@@ -203,11 +206,11 @@ func TestPreferencesMigrateAndRemainUserScoped(t *testing.T) {
 		BoardViews: map[string]string{"9": "list"},
 	})
 	if err != nil || second.BoardViews["7"] != "kanban" || second.BoardViews["9"] != "list" ||
-		len(second.PinnedBoards) != 1 || second.Columns.Order[0] != "reporter" || second.Columns.Widths["reporter"] != 180 {
+		len(second.PinnedBoards) != 1 || second.Columns.Order[0] != "reporter" || second.Columns.Widths["reporter"] != 180 || second.GroupWorkLogsByDay {
 		t.Fatalf("partial update lost preferences: %+v %v", second, err)
 	}
 	bob, err := db.Preferences(ctx, "bob")
-	if err != nil || len(bob.BoardViews) != 0 || len(bob.PinnedBoards) != 0 || len(bob.Columns.Order) != 0 {
+	if err != nil || len(bob.BoardViews) != 0 || len(bob.PinnedBoards) != 0 || len(bob.Columns.Order) != 0 || !bob.GroupWorkLogsByDay {
 		t.Fatalf("preferences leaked across users: %+v %v", bob, err)
 	}
 	if _, err := db.SavePreferences(ctx, "alice", PreferenceUpdate{BoardViews: map[string]string{"7": "calendar"}}); !errors.Is(err, ErrInvalid) {

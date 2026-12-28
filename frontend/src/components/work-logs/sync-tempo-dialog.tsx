@@ -59,7 +59,7 @@ export function SyncTempoDialog() {
         </Button>
       </DialogTrigger>
       {open && (
-        <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-4xl">
+        <DialogContent className="max-h-[90dvh] overflow-y-auto sm:w-[calc(100%-2rem)] sm:max-w-6xl">
           <DialogHeader>
             <DialogTitle>Sync Tempo</DialogTitle>
             <DialogDescription>
@@ -269,8 +269,16 @@ function SyncForm({
         <Nothing title="No unsynced work logs" />
       )}
       {rows.length > 0 && (
-        <div className="rounded-lg border">
-          <Table>
+        <div className="min-w-0 overflow-hidden rounded-lg border">
+          <Table className="min-w-[48rem] table-fixed">
+            <colgroup>
+              <col className="w-10" />
+              <col className="w-[28%]" />
+              <col />
+              <col className="w-28" />
+              <col className="w-24" />
+              <col className="w-52" />
+            </colgroup>
             <TableHeader>
               <TableRow>
                 <TableHead>
@@ -294,10 +302,11 @@ function SyncForm({
                     }
                   />
                 </TableHead>
-                <TableHead>Ticket</TableHead>
-                <TableHead>Date</TableHead>
-                <TableHead>Duration</TableHead>
-                <TableHead>Classification</TableHead>
+                <TableHead className="px-3 text-xs">Ticket</TableHead>
+                <TableHead className="px-3 text-xs">Note</TableHead>
+                <TableHead className="px-3 text-xs">Date</TableHead>
+                <TableHead className="px-3 text-xs">Duration</TableHead>
+                <TableHead className="px-3 text-xs">Classification</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -319,19 +328,38 @@ function SyncForm({
                       }
                     />
                   </TableCell>
-                  <TableCell className="whitespace-normal">
-                    <div className="font-medium">
-                      {row.issueKey || "Ticket unavailable"}
-                    </div>
-                    <div className="min-w-40 text-sm text-muted-foreground">
+                  <TableCell className="overflow-hidden px-3">
+                    {row.issueKey ? (
+                      <div className="font-mono text-xs font-medium text-brand">
+                        {row.issueKey}
+                      </div>
+                    ) : (
+                      <div className="text-xs font-medium">
+                        Ticket unavailable
+                      </div>
+                    )}
+                    <div
+                      className="truncate text-xs text-muted-foreground"
+                      title={row.issueSummary}
+                    >
                       {row.issueSummary ||
                         (!row.issueKey &&
                           "Jira could not resolve this ticket.")}
                     </div>
                   </TableCell>
-                  <TableCell>{row.workedDate}</TableCell>
-                  <TableCell>{formatDuration(row.seconds)}</TableCell>
-                  <TableCell>
+                  <TableCell
+                    className="truncate px-3 text-xs text-muted-foreground"
+                    title={row.note}
+                  >
+                    {row.note || "—"}
+                  </TableCell>
+                  <TableCell className="px-3 text-xs text-muted-foreground">
+                    {row.workedDate}
+                  </TableCell>
+                  <TableCell className="px-3 text-xs text-muted-foreground tabular-nums">
+                    {formatDuration(row.seconds)}
+                  </TableCell>
+                  <TableCell className="px-3">
                     <ClassificationSelect
                       label={`Classification for work log ${row.tempoWorklogId}`}
                       value={row.classificationId}

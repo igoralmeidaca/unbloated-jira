@@ -120,25 +120,17 @@ func TestClassificationsAndWorkLogLifecycle(t *testing.T) {
 		t.Fatalf("search should treat punctuation literally: %+v, %v", rows, err)
 	}
 	id := rows[0].ID
-	change := WorkLogFields{ClassificationID: "development", WorkedDate: "2024-03-01", Seconds: 90, Note: "Edited"}
-	if err := s.UpdateWorkLog(ctx, "bob", id, change); !errors.Is(err, ErrNotFound) {
-		t.Fatalf("cross-user worklog update: %v", err)
-	}
-	if err := s.UpdateWorkLog(ctx, "alice", id, change); err != nil {
-		t.Fatal(err)
-	}
-	if err := s.DeleteClassification(ctx, "alice", created.ID); err != nil {
-		t.Fatal(err)
-	}
-	rows, err = s.WorkLogs(ctx, "alice", WorkLogFilter{Mode: "year", Period: "2024", Text: "jira-12"})
-	if err != nil || len(rows) != 1 || rows[0].WorkLogFields != change || rows[0].TempoWorklogID != "123" ||
-		rows[0].UpdatedAt.Before(rows[0].CreatedAt) {
-		t.Fatalf("edited work log: %+v, %v", rows, err)
+	if rows[0].WorkLogFields != log.WorkLogFields || rows[0].TempoWorklogID != "123" ||
+		!rows[0].UpdatedAt.Equal(rows[0].CreatedAt) {
+		t.Fatalf("confirmed work log: %+v", rows[0])
 	}
 	if err := s.DeleteWorkLog(ctx, "bob", id); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("cross-user worklog delete: %v", err)
 	}
 	if err := s.DeleteWorkLog(ctx, "alice", id); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.DeleteClassification(ctx, "alice", created.ID); err != nil {
 		t.Fatal(err)
 	}
 	if existing, err := s.ExistingTempoWorklogIDs(ctx, "alice", []string{"123"}); err != nil || len(existing) != 0 {

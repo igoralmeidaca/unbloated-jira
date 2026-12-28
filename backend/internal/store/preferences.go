@@ -27,35 +27,38 @@ type PinnedDetailCardsUpdate struct {
 	TimeTracking *bool `json:"timeTracking"`
 }
 type Preferences struct {
-	Columns           TableColumns           `json:"columns"`
-	PinnedBoards      []string               `json:"pinnedBoards"`
-	BoardViews        map[string]string      `json:"boardViews"`
-	IssueTemplates    map[string]string      `json:"issueTemplates"`
-	TimeTracking      TimeTrackingPreference `json:"timeTracking"`
-	GroupByStatus     bool                   `json:"groupByStatus"`
-	PinnedDetailCards PinnedDetailCards      `json:"pinnedDetailCards"`
+	Columns            TableColumns           `json:"columns"`
+	PinnedBoards       []string               `json:"pinnedBoards"`
+	BoardViews         map[string]string      `json:"boardViews"`
+	IssueTemplates     map[string]string      `json:"issueTemplates"`
+	TimeTracking       TimeTrackingPreference `json:"timeTracking"`
+	GroupWorkLogsByDay bool                   `json:"groupWorkLogsByDay"`
+	GroupByStatus      bool                   `json:"groupByStatus"`
+	PinnedDetailCards  PinnedDetailCards      `json:"pinnedDetailCards"`
 }
 type PreferenceUpdate struct {
-	Columns           *TableColumns            `json:"columns"`
-	PinnedBoards      *[]string                `json:"pinnedBoards"`
-	BoardViews        map[string]string        `json:"boardViews"`
-	IssueTemplates    map[string]string        `json:"issueTemplates"`
-	TimeTracking      *TimeTrackingPreference  `json:"timeTracking"`
-	GroupByStatus     *bool                    `json:"groupByStatus"`
-	PinnedDetailCards *PinnedDetailCardsUpdate `json:"pinnedDetailCards"`
+	Columns            *TableColumns            `json:"columns"`
+	PinnedBoards       *[]string                `json:"pinnedBoards"`
+	BoardViews         map[string]string        `json:"boardViews"`
+	IssueTemplates     map[string]string        `json:"issueTemplates"`
+	TimeTracking       *TimeTrackingPreference  `json:"timeTracking"`
+	GroupWorkLogsByDay *bool                    `json:"groupWorkLogsByDay"`
+	GroupByStatus      *bool                    `json:"groupByStatus"`
+	PinnedDetailCards  *PinnedDetailCardsUpdate `json:"pinnedDetailCards"`
 }
 
 const readPreferences = "SELECT preferences FROM user_preferences WHERE user_id=?"
 
 func scanPreferences(row *sql.Row) (Preferences, error) {
 	prefs := Preferences{
-		Columns:           TableColumns{Order: []string{}, Hidden: []string{}, Widths: map[string]int{}},
-		PinnedBoards:      []string{},
-		BoardViews:        map[string]string{},
-		IssueTemplates:    map[string]string{},
-		TimeTracking:      TimeTrackingPreference{EstimateField: "timeoriginalestimate", SpentField: "timespent"},
-		GroupByStatus:     true,
-		PinnedDetailCards: PinnedDetailCards{Properties: true, TimeTracking: true},
+		Columns:            TableColumns{Order: []string{}, Hidden: []string{}, Widths: map[string]int{}},
+		PinnedBoards:       []string{},
+		BoardViews:         map[string]string{},
+		IssueTemplates:     map[string]string{},
+		TimeTracking:       TimeTrackingPreference{EstimateField: "timeoriginalestimate", SpentField: "timespent"},
+		GroupByStatus:      true,
+		GroupWorkLogsByDay: true,
+		PinnedDetailCards:  PinnedDetailCards{Properties: true, TimeTracking: true},
 	}
 	var raw []byte
 	err := row.Scan(&raw)
@@ -124,6 +127,9 @@ func (s *SQLite) SavePreferences(ctx context.Context, user string, update Prefer
 		}
 		if update.GroupByStatus != nil {
 			prefs.GroupByStatus = *update.GroupByStatus
+		}
+		if update.GroupWorkLogsByDay != nil {
+			prefs.GroupWorkLogsByDay = *update.GroupWorkLogsByDay
 		}
 		if update.PinnedDetailCards != nil {
 			if update.PinnedDetailCards.Properties != nil {
