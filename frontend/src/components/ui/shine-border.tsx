@@ -56,7 +56,7 @@ function ShineBorder({
         >
           <div className="relative size-full overflow-hidden rounded-[inherit] [container-type:size]">
             <div
-              className="absolute top-1/2 left-1/2 size-[150cqmax] will-change-transform motion-reduce:animate-none!"
+              className="absolute top-1/2 left-1/2 size-[150cqmax] -translate-1/2 will-change-transform motion-reduce:animate-none!"
               style={spinnerStyle}
             />
           </div>
@@ -81,7 +81,7 @@ function ShineBorder({
         {...props}
       >
         <div
-          className="absolute top-1/2 left-1/2 size-[150cqmax] will-change-transform motion-reduce:animate-none!"
+          className="absolute top-1/2 left-1/2 size-[150cqmax] -translate-1/2 will-change-transform motion-reduce:animate-none!"
           style={spinnerStyle}
         />
       </div>
