@@ -386,7 +386,7 @@ export function TimeTracking({
             type="button"
             variant="ghost"
             size="xs"
-            className="-ml-2 font-semibold"
+            className="-ml-2 font-semibold aria-expanded:bg-transparent hover:bg-accent"
             aria-expanded={!collapsed}
             aria-controls="issue-time-tracking-body"
             disabled={collapseDisabled}

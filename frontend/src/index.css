@@ -304,15 +304,3 @@
     @apply text-brand underline underline-offset-2;
   }
 }
-
-@property --shine-angle {
-  syntax: "<angle>";
-  initial-value: 0deg;
-  inherits: false;
-}
-
-@keyframes shine-spin {
-  to {
-    --shine-angle: 360deg;
-  }
-}

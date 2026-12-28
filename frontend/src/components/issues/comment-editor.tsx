@@ -25,6 +25,7 @@ import { ShineBorder } from "@/components/ui/shine-border"
 import { Spinner } from "@/components/ui/spinner"
 import { api, issuePath } from "@/lib/api"
 import type { Attachment, JiraUser, Node } from "@/lib/types"
+import { cn } from "@/lib/utils"
 import { ADF } from "./adf"
 import {
   AdfAttributes,
@@ -158,6 +159,7 @@ export function CommentEditor({
   const [uploadingFiles, setUploadingFiles] = useState(false)
   const [uploadError, setUploadError] = useState("")
   const [focused, setFocused] = useState(false)
+  const [composerFocused, setComposerFocused] = useState(false)
   const [content] = useState(() =>
     editorDocument(initial, attachments, mediaIds)
   )
@@ -186,6 +188,7 @@ export function CommentEditor({
     selector: ({ editor }) =>
       !!editor && hasCommentContent(adfDocument(editor.getJSON())),
   })
+  const shineActive = focused || composerFocused || canSubmit
   const mentions = useCommentMentions(editor, focused && !saving)
 
   async function upload(
@@ -307,16 +310,33 @@ export function CommentEditor({
           <div id={labelId} className="text-sm font-medium">
             {label}
           </div>
-          <div className="group/composer relative isolate rounded-xl">
-            <ShineBorder
-              borderWidth={2}
-              duration={6}
-              glow
-              glowClassName="opacity-0 transition-opacity duration-300 [animation-play-state:paused] group-focus-within/composer:opacity-55 group-focus-within/composer:[animation-play-state:running]"
-              className="opacity-0 transition-opacity duration-300 [animation-play-state:paused] group-focus-within/composer:opacity-100 group-focus-within/composer:[animation-play-state:running]"
-            />
+          <div
+            className="relative isolate rounded-xl"
+            onFocusCapture={() => setComposerFocused(true)}
+            onBlurCapture={(event) => {
+              if (
+                !event.currentTarget.contains(
+                  event.relatedTarget as globalThis.Node | null
+                )
+              ) {
+                setComposerFocused(false)
+              }
+            }}
+          >
+            {shineActive && (
+              <ShineBorder
+                variant="aurora"
+                borderWidth={2}
+                duration={6}
+                glow
+                color={["var(--shine-1)", "var(--shine-2)", "var(--shine-3)"]}
+              />
+            )}
             <div
-              className="relative flex flex-col gap-1 rounded-xl border bg-tray p-1 transition-colors group-focus-within/composer:border-transparent"
+              className={cn(
+                "relative flex flex-col gap-1 rounded-xl border bg-tray p-1 transition-colors",
+                shineActive && "border-transparent"
+              )}
               onDragOver={(event) => {
               if (event.dataTransfer.types.includes("Files")) {
                 event.preventDefault()
