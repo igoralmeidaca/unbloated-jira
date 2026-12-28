@@ -264,6 +264,20 @@
 }
 
 @layer components {
+  @media (prefers-reduced-motion: no-preference) {
+    .activity-beam {
+      background-image: linear-gradient(
+        transparent,
+        var(--success),
+        var(--info)
+      );
+      background-position: center -2rem;
+      background-repeat: no-repeat;
+      background-size: 100% 2rem;
+      animation: activity-beam-travel 3.2s linear infinite;
+    }
+  }
+
   .adf {
     @apply flex min-w-0 flex-col gap-3 leading-relaxed break-words;
   }
@@ -302,6 +316,17 @@
   }
   .adf a {
     @apply text-brand underline underline-offset-2;
+  }
+}
+
+@keyframes activity-beam-travel {
+  /* Travel for 1.2s, then leave the track idle until the next pass. */
+  0% {
+    background-position: center -2rem;
+  }
+  37.5%,
+  100% {
+    background-position: center calc(100% + 2rem);
   }
 }
 

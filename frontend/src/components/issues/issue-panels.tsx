@@ -108,18 +108,6 @@ export function Attachments({ attachments }: { attachments: Attachment[] }) {
   )
 }
 
-function Timeline({ children }: { children: ReactNode }) {
-  return (
-    <div className="relative">
-      <span
-        aria-hidden
-        className="absolute top-2 bottom-2 left-[11px] w-px bg-border"
-      />
-      <ol className="relative flex flex-col gap-4">{children}</ol>
-    </div>
-  )
-}
-
 function TimelineTime({ date }: { date: string }) {
   return (
     <time
@@ -472,12 +460,19 @@ export function ActivityPanel({ issueKey }: { issueKey: string }) {
     <div className="flex flex-col gap-4">
       {!data.values.length && <Nothing title="No field changes yet" />}
       {!!data.values.length && (
-        <Timeline>
-          {data.values.map((entry) => (
+        <ol className="isolate flex flex-col gap-4">
+          {data.values.map((entry, index) => (
             <li
               key={entry.id}
               className="relative flex items-start gap-3 text-xs"
             >
+              {index < data.values.length - 1 && (
+                <span
+                  aria-hidden
+                  className="activity-beam pointer-events-none absolute top-3 -bottom-7 left-3 -z-10 w-0.5 -translate-x-1/2 bg-border"
+                  style={{ animationDelay: `${(index % 8) * 400}ms` }}
+                />
+              )}
               <UserAvatar
                 user={entry.author}
                 size="sm"
@@ -506,7 +501,7 @@ export function ActivityPanel({ issueKey }: { issueKey: string }) {
               </div>
             </li>
           ))}
-        </Timeline>
+        </ol>
       )}
       {(page > 0 || !data.isLast) && (
         <div className="flex gap-2">
