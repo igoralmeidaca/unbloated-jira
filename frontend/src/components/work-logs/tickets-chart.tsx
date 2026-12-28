@@ -88,7 +88,7 @@ export function TicketsChart({
           content={({ active, payload, label }) => (
             <ChartTooltipContent
               active={active}
-              payload={payload}
+              payload={payload.toReversed()}
               label={label}
               labelFormatter={(label, items) =>
                 items?.[0]?.payload?.tooltipLabel ?? label

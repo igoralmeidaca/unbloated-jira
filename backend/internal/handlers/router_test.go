@@ -234,3 +234,78 @@ func TestTraceMiddlewareOptInAndHeaderOutput(t *testing.T) {
 		t.Fatalf("negative duration: %+v", payload)
 	}
 }
+
+func TestLoginRateLimiting(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	newRouter := func(cfg config.Config) *gin.Engine {
+		t.Helper()
+		db, err := store.Open(filepath.Join(t.TempDir(), "jira.db"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = db.Close() })
+		keys, err := crypto.New(bytes.Repeat([]byte{3}, 32))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return Router(db, keys, cfg)
+	}
+	post := func(r *gin.Engine, path, payload string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(payload))
+		req.Header.Set("Content-Type", "application/json")
+		res := httptest.NewRecorder()
+		r.ServeHTTP(res, req)
+		return res
+	}
+
+	// Default config: 5 attempts, 5 minute lockout.
+	router := newRouter(config.Config{})
+	if res := post(router, "/api/auth/register", `{"name":"Alice","email":"alice@example.test","password":"valid-password-1"}`); res.Code != 201 {
+		t.Fatalf("register: %d %s", res.Code, res.Body.String())
+	}
+
+	// 4 failures -> 401, then a valid login resets the counter.
+	for i := range 4 {
+		if res := post(router, "/api/auth/login", `{"email":"alice@example.test","password":"wrong"}`); res.Code != 401 {
+			t.Fatalf("pre-reset failure %d: got %d want 401", i+1, res.Code)
+		}
+	}
+	if res := post(router, "/api/auth/login", `{"email":"alice@example.test","password":"valid-password-1"}`); res.Code != 200 {
+		t.Fatalf("valid login before 5th failure: got %d want 200", res.Code)
+	}
+
+	// Now 4 more failures should still return 401, and the 5th returns 429 + Retry-After.
+	for i := range 4 {
+		if res := post(router, "/api/auth/login", `{"email":"ALICE@example.test","password":"wrong"}`); res.Code != 401 {
+			t.Fatalf("post-reset failure %d: got %d want 401", i+1, res.Code)
+		}
+	}
+	res := post(router, "/api/auth/login", `{"email":"alice@example.test","password":"wrong"}`)
+	if res.Code != 429 {
+		t.Fatalf("5th failure: got %d want 429: %s", res.Code, res.Body.String())
+	}
+	retryAfter, err := strconv.Atoi(res.Header().Get("Retry-After"))
+	if err != nil || retryAfter < 290 || retryAfter > 300 {
+		t.Fatalf("5th failure Retry-After=%q err=%v", res.Header().Get("Retry-After"), err)
+	}
+
+	// 6th try with valid password is still locked out.
+	res = post(router, "/api/auth/login", `{"email":"alice@example.test","password":"valid-password-1"}`)
+	if res.Code != 429 || res.Header().Get("Retry-After") == "" {
+		t.Fatalf("6th try during lockout: code=%d retryAfter=%q", res.Code, res.Header().Get("Retry-After"))
+	}
+
+	// Custom config: 2 attempts, 2 minute lockout.
+	custom := newRouter(config.Config{LoginMaxAttempts: 2, LoginLockout: 2 * time.Minute})
+	if res := post(custom, "/api/auth/login", `{"email":"nobody@example.test","password":"wrong"}`); res.Code != 401 {
+		t.Fatalf("custom 1st failure: got %d want 401", res.Code)
+	}
+	res = post(custom, "/api/auth/login", `{"email":"nobody@example.test","password":"wrong"}`)
+	if res.Code != 429 {
+		t.Fatalf("custom 2nd failure: got %d want 429", res.Code)
+	}
+	retryAfter, err = strconv.Atoi(res.Header().Get("Retry-After"))
+	if err != nil || retryAfter < 115 || retryAfter > 120 {
+		t.Fatalf("custom Retry-After=%q err=%v", res.Header().Get("Retry-After"), err)
+	}
+}

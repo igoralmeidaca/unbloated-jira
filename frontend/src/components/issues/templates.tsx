@@ -197,11 +197,25 @@ export function TemplateEditor({
       )}
     </div>
   )
+  const issueTypePicker = (
+    <FieldGroup className={cn("gap-3", split && "lg:w-[calc(50%-0.75rem)]")}>
+      <Picker
+        label="Issue type"
+        value={scope}
+        onChange={setScope}
+        options={[
+          { value: defaultScope, label: "All issue types (default)" },
+          ...types.map((name) => ({ label: name, value: name })),
+        ]}
+      />
+    </FieldGroup>
+  )
   return (
     <div className="flex min-h-0 min-w-0 flex-col gap-4">
       {save.isError && (
         <Failure error={save.error} title="Couldn’t save template" />
       )}
+      {split && issueTypePicker}
       <div
         className={cn(
           "grid min-w-0 items-start gap-4",
@@ -209,17 +223,7 @@ export function TemplateEditor({
         )}
       >
         <div className="flex min-w-0 flex-col gap-4">
-          <FieldGroup className="gap-3">
-            <Picker
-              label="Issue type"
-              value={scope}
-              onChange={setScope}
-              options={[
-                { value: defaultScope, label: "All issue types (default)" },
-                ...types.map((name) => ({ label: name, value: name })),
-              ]}
-            />
-          </FieldGroup>
+          {!split && issueTypePicker}
           <section className="flex min-h-0 flex-col gap-2">
             <h3 className="text-sm font-semibold">Property order</h3>
             {selected.length === 0 && <Nothing title="No fields selected" />}

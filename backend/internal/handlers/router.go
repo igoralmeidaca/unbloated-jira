@@ -23,13 +23,21 @@ import (
 type server struct {
 	store   store.Store
 	auth    auth.Service
+	limiter *auth.LoginLimiter
 	keys    *crypto.Keys
 	cache   *cache.Cache
 	avatars *avatarCache
 }
 
 func Router(db store.Store, keys *crypto.Keys, cfg config.Config) *gin.Engine {
-	s := server{store: db, auth: auth.Service{Store: db, Keys: keys, Secure: cfg.SecureCookie}, keys: keys, cache: cache.New(7 * time.Minute), avatars: newAvatarCache()}
+	s := server{
+		store:   db,
+		auth:    auth.Service{Store: db, Keys: keys, Secure: cfg.SecureCookie},
+		limiter: auth.NewLoginLimiter(cfg.LoginMaxAttempts, cfg.LoginLockout),
+		keys:    keys,
+		cache:   cache.New(7 * time.Minute),
+		avatars: newAvatarCache(),
+	}
 	r := gin.New()
 	_ = r.SetTrustedProxies(nil)
 	r.Use(gin.Recovery(), originGuard(cfg.Origins))
@@ -120,7 +128,7 @@ func originGuard(origins []string) gin.HandlerFunc {
 				c.Header("Access-Control-Allow-Credentials", "true")
 				c.Header("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS")
 				c.Header("Access-Control-Allow-Headers", "Content-Type, Range, "+trace.RequestHeader)
-				c.Header("Access-Control-Expose-Headers", trace.ResponseHeader)
+				c.Header("Access-Control-Expose-Headers", trace.ResponseHeader+", Retry-After")
 			} else if c.Request.Method != http.MethodGet && c.Request.Method != http.MethodHead {
 				problem(c, 403, "Request origin is not allowed")
 				return

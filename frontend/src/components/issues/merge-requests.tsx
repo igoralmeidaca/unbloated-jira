@@ -312,8 +312,7 @@ export function MergeRequests({
             )}
             {grouped.length === 0 ? (
               <Nothing
-                title="No merge requests found"
-                description={`No merge requests matched ${mergeRequests.data.searchTerm}.`}
+                title={`No merge requests matched ${mergeRequests.data.searchTerm}`}
               />
             ) : (
               <div className="flex flex-col gap-3">

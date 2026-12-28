@@ -6,18 +6,43 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
+	"time"
 )
 
 type Config struct {
-	Port, DataDir string
-	Secret        []byte
-	Origins       []string
-	SecureCookie  bool
+	Port, DataDir    string
+	Secret           []byte
+	Origins          []string
+	SecureCookie     bool
+	LoginMaxAttempts int
+	LoginLockout     time.Duration
 }
 
 func Load() (Config, error) {
-	c := Config{Port: os.Getenv("PORT"), DataDir: os.Getenv("DATA_DIR"), Origins: strings.FieldsFunc(os.Getenv("CORS_ORIGINS"), func(r rune) bool { return r == ',' || r == ' ' }), SecureCookie: os.Getenv("COOKIE_SECURE") == "true"}
+	c := Config{
+		Port:             os.Getenv("PORT"),
+		DataDir:          os.Getenv("DATA_DIR"),
+		Origins:          strings.FieldsFunc(os.Getenv("CORS_ORIGINS"), func(r rune) bool { return r == ',' || r == ' ' }),
+		SecureCookie:     os.Getenv("COOKIE_SECURE") == "true",
+		LoginMaxAttempts: 5,
+		LoginLockout:     5 * time.Minute,
+	}
+	if raw := strings.TrimSpace(os.Getenv("LOGIN_MAX_ATTEMPTS")); raw != "" {
+		v, err := strconv.Atoi(raw)
+		if err != nil || v <= 0 {
+			return c, errors.New("LOGIN_MAX_ATTEMPTS must be a positive integer")
+		}
+		c.LoginMaxAttempts = v
+	}
+	if raw := strings.TrimSpace(os.Getenv("LOGIN_LOCKOUT_MINUTES")); raw != "" {
+		v, err := strconv.Atoi(raw)
+		if err != nil || v <= 0 {
+			return c, errors.New("LOGIN_LOCKOUT_MINUTES must be a positive integer")
+		}
+		c.LoginLockout = time.Duration(v) * time.Minute
+	}
 	if c.Port == "" {
 		c.Port = "8080"
 	}

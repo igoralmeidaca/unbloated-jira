@@ -9,9 +9,11 @@ import {
 
 export class APIError extends Error {
   status: number
-  constructor(status: number, message: string) {
+  retryAfterSeconds?: number
+  constructor(status: number, message: string, retryAfterSeconds?: number) {
     super(message)
     this.status = status
+    this.retryAfterSeconds = retryAfterSeconds
   }
 }
 
@@ -85,6 +87,11 @@ export async function api<T>(
       error?: string
     } | null
     const message = error?.error ?? `Request failed (${res.status})`
+    const rawRetryAfter = res.headers.get("Retry-After")?.trim()
+    const retryAfterSeconds =
+      rawRetryAfter && /^\d+$/.test(rawRetryAfter)
+        ? Number.parseInt(rawRetryAfter, 10)
+        : undefined
     if (tracing) {
       recordTrace(
         {
@@ -101,7 +108,7 @@ export async function api<T>(
         capturedEpoch
       )
     }
-    throw new APIError(res.status, message)
+    throw new APIError(res.status, message, retryAfterSeconds)
   }
 
   if (res.status === 204) {

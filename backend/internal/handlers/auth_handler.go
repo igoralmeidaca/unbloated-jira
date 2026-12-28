@@ -4,7 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"math"
 	"net/mail"
+	"strconv"
 	"strings"
 	"time"
 
@@ -46,20 +49,55 @@ func (s server) register(c *gin.Context) {
 	}
 	c.JSON(201, s.profile(c.Request.Context(), u))
 }
+func retryAfterSeconds(d time.Duration) int {
+	seconds := int(math.Ceil(d.Seconds()))
+	if seconds < 1 {
+		return 1
+	}
+	return seconds
+}
+
+func lockoutMessage(d time.Duration) string {
+	seconds := retryAfterSeconds(d)
+	if seconds < 60 {
+		if seconds == 1 {
+			return "Too many failed login attempts. Try again in 1 second."
+		}
+		return fmt.Sprintf("Too many failed login attempts. Try again in %d seconds.", seconds)
+	}
+	minutes := (seconds + 59) / 60
+	if minutes == 1 {
+		return "Too many failed login attempts. Try again in 1 minute."
+	}
+	return fmt.Sprintf("Too many failed login attempts. Try again in %d minutes.", minutes)
+}
+
 func (s server) login(c *gin.Context) {
 	var req struct{ Email, Password string }
 	if !body(c, &req) {
 		return
 	}
-	u, err := s.store.UserByEmail(c.Request.Context(), strings.TrimSpace(req.Email))
+	email := strings.ToLower(strings.TrimSpace(req.Email))
+	if allowed, retryAfter := s.limiter.Allow(email); !allowed {
+		c.Header("Retry-After", strconv.Itoa(retryAfterSeconds(retryAfter)))
+		problem(c, 429, lockoutMessage(retryAfter))
+		return
+	}
+	u, err := s.store.UserByEmail(c.Request.Context(), email)
 	if err != nil && !errors.Is(err, store.ErrNotFound) {
 		failure(c, err)
 		return
 	}
 	if !auth.Matches(u.Password, req.Password) {
+		if locked, retryAfter := s.limiter.RecordFailure(email); locked {
+			c.Header("Retry-After", strconv.Itoa(retryAfterSeconds(retryAfter)))
+			problem(c, 429, lockoutMessage(retryAfter))
+			return
+		}
 		problem(c, 401, "Email or password is incorrect")
 		return
 	}
+	s.limiter.Reset(email)
 	if err = s.auth.Start(c, u.ID); err != nil {
 		failure(c, err)
 		return
