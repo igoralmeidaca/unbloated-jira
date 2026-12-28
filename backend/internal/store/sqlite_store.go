@@ -78,6 +78,22 @@ SELECT 'code-review',id,'Code Review','blue',CURRENT_TIMESTAMP FROM users;
 PRAGMA user_version=3;
 `
 
+const classificationColorsMigration = `
+CREATE TABLE work_classifications_v4 (
+ id TEXT NOT NULL, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ name TEXT NOT NULL, color TEXT NOT NULL CHECK(
+   color IN ('violet','blue','orange','green','amber','red','gray') OR
+   (length(color)=7 AND substr(color,1,1)='#' AND substr(color,2) NOT GLOB '*[^0-9a-f]*')
+ ),
+ created_at DATETIME NOT NULL, PRIMARY KEY(user_id,id), UNIQUE(user_id,name COLLATE NOCASE)
+);
+INSERT INTO work_classifications_v4(id,user_id,name,color,created_at)
+SELECT id,user_id,name,color,created_at FROM work_classifications;
+DROP TABLE work_classifications;
+ALTER TABLE work_classifications_v4 RENAME TO work_classifications;
+PRAGMA user_version=4;
+`
+
 func Open(path string) (*SQLite, error) {
 	absolute, err := filepath.Abs(path)
 	if err != nil {
@@ -91,7 +107,8 @@ func Open(path string) (*SQLite, error) {
 	db.SetMaxOpenConns(1)
 	db.SetMaxIdleConns(1)
 	s := &SQLite{db: db}
-	if err = s.transaction(context.Background(), func(tx *sql.Tx) error {
+	ctx := context.Background()
+	if err = s.transaction(ctx, func(tx *sql.Tx) error {
 		var version int
 		if err := tx.QueryRow("PRAGMA user_version").Scan(&version); err != nil {
 			return err
@@ -110,7 +127,7 @@ func Open(path string) (*SQLite, error) {
 		case 2:
 			_, err := tx.Exec(workLogsMigration)
 			return err
-		case 3:
+		case 3, 4:
 			return nil
 		default:
 			return errors.New("unsupported database schema version")
@@ -119,7 +136,74 @@ func Open(path string) (*SQLite, error) {
 		db.Close()
 		return nil, err
 	}
+	if err := s.migrateClassificationColors(ctx); err != nil {
+		db.Close()
+		return nil, err
+	}
 	return s, nil
+}
+
+func (s *SQLite) migrateClassificationColors(ctx context.Context) (err error) {
+	conn, err := s.db.Conn(ctx)
+	if err != nil {
+		return err
+	}
+	defer conn.Close()
+	var version int
+	if err := conn.QueryRowContext(ctx, "PRAGMA user_version").Scan(&version); err != nil {
+		return err
+	}
+	if version == 4 {
+		return nil
+	}
+
+	// SQLite changes foreign key enforcement only outside a transaction,
+	// and the setting applies to this connection alone.
+	if _, err := conn.ExecContext(ctx, "PRAGMA foreign_keys=OFF"); err != nil {
+		return err
+	}
+	defer func() {
+		_, restoreErr := conn.ExecContext(ctx, "PRAGMA foreign_keys=ON")
+		err = errors.Join(err, restoreErr)
+		if err != nil {
+			return
+		}
+		var table, parent string
+		var rowID sql.NullInt64
+		var key int
+		checkErr := conn.QueryRowContext(ctx, "PRAGMA foreign_key_check").Scan(&table, &rowID, &parent, &key)
+		switch {
+		case errors.Is(checkErr, sql.ErrNoRows):
+		case checkErr != nil:
+			err = checkErr
+		default:
+			err = errors.New("foreign key violation after work classification migration in " + table)
+		}
+	}()
+
+	tx, err := conn.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if err := tx.QueryRowContext(ctx, "PRAGMA user_version").Scan(&version); err != nil {
+		return err
+	}
+	if version == 4 {
+		return nil
+	}
+	if _, err := tx.ExecContext(ctx, classificationColorsMigration); err != nil {
+		return err
+	}
+	// Check before committing too, so a failed integrity check leaves v3 intact.
+	var invalid bool
+	if err := tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM pragma_foreign_key_check)").Scan(&invalid); err != nil {
+		return err
+	}
+	if invalid {
+		return errors.New("foreign key violation in work classification migration")
+	}
+	return tx.Commit()
 }
 
 func (s *SQLite) Close() error { return s.db.Close() }

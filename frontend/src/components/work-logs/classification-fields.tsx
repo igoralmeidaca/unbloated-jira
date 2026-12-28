@@ -1,7 +1,14 @@
 import { useId, useState } from "react"
 import { Failure } from "@/components/common"
 import { Button } from "@/components/ui/button"
-import { Field, FieldGroup, FieldLabel } from "@/components/ui/field"
+import {
+  Field,
+  FieldError,
+  FieldGroup,
+  FieldLabel,
+  FieldLegend,
+  FieldSet,
+} from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import {
   Select,
@@ -12,18 +19,25 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { Spinner } from "@/components/ui/spinner"
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import {
   useSaveClassification,
   type Classification,
 } from "@/hooks/use-work-logs"
-import { workColors, type WorkColor } from "@/lib/work-colors"
+import {
+  isWorkColorHex,
+  resolveWorkColor,
+  workColorHex,
+  workColorPresets,
+  type WorkColor,
+} from "@/lib/work-colors"
 
 export function ColorDot({ color }: { color: WorkColor }) {
   return (
     <span
       aria-hidden="true"
       className="size-2.5 shrink-0 rounded-full"
-      style={{ backgroundColor: workColors[color] }}
+      style={{ backgroundColor: resolveWorkColor(color) }}
     />
   )
 }
@@ -91,18 +105,28 @@ export function ClassificationForm({
 }) {
   const nameId = useId()
   const colorId = useId()
+  const hexId = useId()
   const [name, setName] = useState(item?.name ?? "")
   const [color, setColor] = useState<WorkColor>(item?.color ?? "violet")
+  const [hex, setHex] = useState<string>(() => workColorHex(color))
+  const validColor = isWorkColorHex(hex.trim().toLowerCase())
   const save = useSaveClassification(item?.id)
+
+  function selectColor(value: WorkColor) {
+    setColor(value)
+    setHex(workColorHex(value))
+  }
+
   return (
     <form
       className="flex flex-col gap-3"
       onSubmit={(event) => {
         event.preventDefault()
-        if (name.trim()) save.mutate({ name, color }, { onSuccess: onSaved })
+        if (name.trim() && validColor && !save.isPending)
+          save.mutate({ name, color }, { onSuccess: onSaved })
       }}
     >
-      <FieldGroup className="grid gap-3 sm:grid-cols-2">
+      <FieldGroup className="gap-4">
         <Field>
           <FieldLabel htmlFor={nameId}>Name</FieldLabel>
           <Input
@@ -115,28 +139,74 @@ export function ClassificationForm({
             disabled={save.isPending}
           />
         </Field>
-        <Field>
-          <FieldLabel htmlFor={colorId}>Color</FieldLabel>
-          <Select
-            value={color}
-            onValueChange={(key: WorkColor) => setColor(key)}
+        <FieldSet className="gap-3">
+          <FieldLegend variant="label">Color</FieldLegend>
+          <FieldGroup className="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-3">
+            <Field data-disabled={save.isPending || undefined}>
+              <FieldLabel htmlFor={colorId}>Swatch</FieldLabel>
+              <Input
+                id={colorId}
+                type="color"
+                className="w-16 cursor-pointer px-1.5"
+                value={workColorHex(color)}
+                disabled={save.isPending}
+                onChange={(event) => {
+                  const value = event.target.value.toLowerCase()
+                  if (isWorkColorHex(value)) selectColor(value)
+                }}
+              />
+            </Field>
+            <Field
+              data-invalid={!validColor || undefined}
+              data-disabled={save.isPending || undefined}
+            >
+              <FieldLabel htmlFor={hexId}>Hex color</FieldLabel>
+              <Input
+                id={hexId}
+                className="font-mono"
+                value={hex}
+                placeholder="#rrggbb"
+                aria-invalid={!validColor}
+                aria-describedby={!validColor ? `${hexId}-error` : undefined}
+                disabled={save.isPending}
+                onChange={(event) => {
+                  const value = event.target.value
+                  setHex(value)
+                  const normalized = value.trim().toLowerCase()
+                  if (isWorkColorHex(normalized)) setColor(normalized)
+                }}
+              />
+              {!validColor && (
+                <FieldError id={`${hexId}-error`}>
+                  Enter a 6-digit hex color, such as #336699.
+                </FieldError>
+              )}
+            </Field>
+          </FieldGroup>
+          <ToggleGroup
+            type="single"
+            variant="outline"
+            size="sm"
+            aria-label="Color presets"
+            className="flex flex-wrap gap-1"
+            value={validColor ? color : ""}
             disabled={save.isPending}
+            onValueChange={(value) => {
+              if (value) selectColor(value as WorkColor)
+            }}
           >
-            <SelectTrigger id={colorId} className="w-full">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectGroup>
-                {(Object.keys(workColors) as WorkColor[]).map((key) => (
-                  <SelectItem key={key} value={key}>
-                    <ColorDot color={key} />{" "}
-                    {key[0].toUpperCase() + key.slice(1)}
-                  </SelectItem>
-                ))}
-              </SelectGroup>
-            </SelectContent>
-          </Select>
-        </Field>
+            {workColorPresets.map((preset) => (
+              <ToggleGroupItem
+                key={preset}
+                value={preset}
+                aria-label={preset}
+                title={preset}
+              >
+                <ColorDot color={preset} />
+              </ToggleGroupItem>
+            ))}
+          </ToggleGroup>
+        </FieldSet>
       </FieldGroup>
       {save.isError && (
         <Failure error={save.error} title="Couldn’t save classification" />
@@ -150,7 +220,10 @@ export function ClassificationForm({
         >
           Cancel
         </Button>
-        <Button type="submit" disabled={!name.trim() || save.isPending}>
+        <Button
+          type="submit"
+          disabled={!name.trim() || !validColor || save.isPending}
+        >
           {save.isPending && <Spinner data-icon="inline-start" />}
           {item ? "Save changes" : "Create classification"}
         </Button>

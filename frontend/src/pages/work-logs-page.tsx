@@ -1,4 +1,4 @@
-import { Fragment, useState } from "react"
+import { Fragment, useId, useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import {
   ArrowDown,
@@ -40,8 +40,10 @@ import {
 } from "@/components/ui/card"
 import {
   Dialog,
+  DialogClose,
   DialogContent,
   DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
   DialogTrigger,
@@ -252,11 +254,17 @@ function ConfirmedLogs({
           {formatDuration(row.seconds)}
         </TableCell>
         <TableCell className="px-3 text-right">
-          <DeleteItem
-            path={`/work-logs/${encodeURIComponent(row.id)}`}
-            title="Delete work log"
-            description={`Remove the ${formatDuration(row.seconds)} entry for ${row.issueKey} from your confirmed logs?`}
-          />
+          <div className="flex justify-end gap-1">
+            <ChangeWorkLogClassification
+              item={row}
+              classifications={classifications}
+            />
+            <DeleteItem
+              path={`/work-logs/${encodeURIComponent(row.id)}`}
+              title="Delete work log"
+              description={`Remove the ${formatDuration(row.seconds)} entry for ${row.issueKey} from your confirmed logs?`}
+            />
+          </div>
         </TableCell>
       </TableRow>
     )
@@ -311,12 +319,12 @@ function ConfirmedLogs({
             <Nothing title="No confirmed work logs for these filters" />
           )}
           {rows.length > 0 && (
-            <Table className="min-w-[50rem] table-fixed">
+            <Table className="min-w-[51rem] table-fixed">
               <colgroup>
                 {columns.map(([column, , width]) => (
                   <col key={column} style={{ width }} />
                 ))}
-                <col style={{ width: "5rem" }} />
+                <col style={{ width: "6rem" }} />
               </colgroup>
               <TableHeader>
                 <TableRow>
@@ -409,6 +417,107 @@ function ConfirmedLogs({
         </CardFooter>
       )}
     </Card>
+  )
+}
+
+function ChangeWorkLogClassification({
+  item,
+  classifications,
+}: {
+  item: WorkLog
+  classifications?: Classification[]
+}) {
+  const [open, setOpen] = useState(false)
+  const [classificationId, setClassificationId] = useState(
+    item.classificationId
+  )
+  const fieldId = useId()
+  const client = useQueryClient()
+  const save = useMutation({
+    mutationFn: (id: string) =>
+      api<void>(`/work-logs/${encodeURIComponent(item.id)}`, "PUT", {
+        classificationId: id,
+      }),
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: ["work-logs"] })
+      toast.success("Classification updated")
+      setOpen(false)
+    },
+  })
+  const canSave =
+    classificationId !== item.classificationId &&
+    classifications?.some(({ id }) => id === classificationId)
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        if (save.isPending) return
+        if (next) {
+          save.reset()
+          setClassificationId(item.classificationId)
+        }
+        setOpen(next)
+      }}
+    >
+      <DialogTrigger asChild>
+        <Button
+          size="icon-sm"
+          variant="ghost"
+          aria-label="Change classification"
+          disabled={!classifications?.length}
+        >
+          <Pencil data-icon="inline-start" />
+        </Button>
+      </DialogTrigger>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Change classification</DialogTitle>
+          <DialogDescription>
+            <span className="font-mono font-medium text-brand">
+              {item.issueKey}
+            </span>{" "}
+            {item.issueSummary}
+          </DialogDescription>
+        </DialogHeader>
+        <form
+          className="flex flex-col gap-4"
+          onSubmit={(event) => {
+            event.preventDefault()
+            if (canSave && !save.isPending) save.mutate(classificationId)
+          }}
+        >
+          <FieldGroup>
+            <Field data-disabled={save.isPending || undefined}>
+              <FieldLabel htmlFor={fieldId}>Classification</FieldLabel>
+              <ClassificationSelect
+                id={fieldId}
+                label="Classification"
+                items={classifications ?? []}
+                value={classificationId}
+                onChange={setClassificationId}
+                disabled={save.isPending}
+              />
+            </Field>
+          </FieldGroup>
+          {save.isError && (
+            <Failure
+              error={save.error}
+              title="Couldn’t update classification"
+            />
+          )}
+          <DialogFooter>
+            <DialogClose asChild>
+              <Button type="button" variant="outline" disabled={save.isPending}>
+                Cancel
+              </Button>
+            </DialogClose>
+            <Button type="submit" disabled={!canSave || save.isPending}>
+              {save.isPending && <Spinner data-icon="inline-start" />} Save
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
   )
 }
 

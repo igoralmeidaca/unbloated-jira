@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"regexp"
 	"strings"
 	"time"
 
@@ -95,15 +96,20 @@ func sqliteConstraint(err error, codes ...int) bool {
 	return false
 }
 
+var rgbWorkColor = regexp.MustCompile(`^#[0-9a-f]{6}$`)
+
 func (s *SQLite) SaveClassification(ctx context.Context, userID string, item Classification) (Classification, error) {
 	item.Name = strings.TrimSpace(item.Name)
+	item.Color = strings.ToLower(strings.TrimSpace(item.Color))
 	if item.Name == "" || len(item.Name) > 150 {
 		return item, ErrInvalid
 	}
 	switch item.Color {
 	case "violet", "blue", "orange", "green", "amber", "red", "gray":
 	default:
-		return item, ErrInvalid
+		if !rgbWorkColor.MatchString(item.Color) {
+			return item, ErrInvalid
+		}
 	}
 	var err error
 	if item.ID == "" {
@@ -221,6 +227,18 @@ ON CONFLICT(user_id,tempo_worklog_id) WHERE tempo_worklog_id IS NOT NULL AND tem
 		return SaveWorkLogsResult{}, err
 	}
 	return counts, nil
+}
+
+func (s *SQLite) UpdateWorkLogClassification(ctx context.Context, userID, id, classificationID string) error {
+	if strings.TrimSpace(classificationID) == "" {
+		return ErrInvalid
+	}
+	err := affected(s.db.ExecContext(ctx, "UPDATE work_logs SET classification_id=?, updated_at=? WHERE user_id=? AND id=?",
+		classificationID, time.Now().UTC(), userID, id))
+	if sqliteConstraint(err, 787) {
+		return ErrInvalid
+	}
+	return err
 }
 
 func (s *SQLite) DeleteWorkLog(ctx context.Context, userID, id string) error {

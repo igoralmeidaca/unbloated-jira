@@ -161,10 +161,14 @@ export function PropertyEditor({
             className="shrink-0 text-muted-foreground"
           />
         </Button>
-      ) : doc ? (
-        <ADF document={doc} attachments={issue.fields.attachment} />
       ) : (
-        <div className="flex min-w-0 items-center px-1 text-sm">{display}</div>
+        <div className="flex min-h-8 min-w-0 items-center rounded-xl bg-muted/65 px-2.5 py-1.5 text-sm wrap-anywhere">
+          {doc ? (
+            <ADF document={doc} attachments={issue.fields.attachment} />
+          ) : (
+            display
+          )}
+        </div>
       )}
     </div>
   )

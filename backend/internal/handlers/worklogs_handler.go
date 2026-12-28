@@ -94,6 +94,15 @@ func (s server) confirmWorkLogs(c *gin.Context) {
 	result(c, 200, counts, err)
 }
 
+func (s server) updateWorkLogClassification(c *gin.Context) {
+	var req struct {
+		ClassificationID string `json:"classificationId"`
+	}
+	if body(c, &req) {
+		result(c, 204, nil, s.store.UpdateWorkLogClassification(c.Request.Context(), user(c).ID, c.Param("id"), req.ClassificationID))
+	}
+}
+
 func (s server) deleteWorkLog(c *gin.Context) {
 	result(c, 204, nil, s.store.DeleteWorkLog(c.Request.Context(), user(c).ID, c.Param("id")))
 }

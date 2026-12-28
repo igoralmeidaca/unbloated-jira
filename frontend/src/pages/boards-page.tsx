@@ -202,7 +202,6 @@ function Directory() {
                             </span>
                           )}
                         </span>
-                        {pinned && <Badge variant="violet">Pinned</Badge>}
                         <Badge variant="outline" className="capitalize">
                           {board.type}
                         </Badge>

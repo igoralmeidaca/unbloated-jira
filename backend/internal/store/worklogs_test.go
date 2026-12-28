@@ -37,7 +37,7 @@ func TestWorkLogsMigrationFromV2(t *testing.T) {
 		}
 		defer s.Close()
 		var version int
-		if err = s.db.QueryRow("PRAGMA user_version").Scan(&version); err != nil || version != 3 {
+		if err = s.db.QueryRow("PRAGMA user_version").Scan(&version); err != nil || version != 4 {
 			t.Fatalf("version=%d, error=%v", version, err)
 		}
 		user, err := s.User(ctx, "existing")
@@ -51,6 +51,105 @@ func TestWorkLogsMigrationFromV2(t *testing.T) {
 		if _, err := s.Preferences(ctx, "existing"); err != nil {
 			t.Fatal(err)
 		}
+	}
+}
+
+func TestWorkLogsMigrationFromV3WithLogs(t *testing.T) {
+	ctx := t.Context()
+	path := filepath.Join(t.TempDir(), "migration-v3.db")
+	legacy, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer legacy.Close()
+	for _, statement := range []string{
+		"PRAGMA foreign_keys=ON", migration, preferencesMigration,
+		"INSERT INTO users VALUES ('existing','existing@example.test','Existing',X'12',NULL)",
+		workLogsMigration,
+		"INSERT INTO work_classifications VALUES ('planning','existing','Planning','amber',CURRENT_TIMESTAMP)",
+		"INSERT INTO work_logs VALUES ('known','existing','123','OPS-1','Original summary','planning',1800,'2026-12-01','Original note',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)",
+	} {
+		if _, err := legacy.ExecContext(ctx, statement); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var version int
+	if err := legacy.QueryRow("PRAGMA user_version").Scan(&version); err != nil || version != 3 {
+		t.Fatalf("legacy version = %d, error = %v", version, err)
+	}
+	if err := legacy.Close(); err != nil {
+		t.Fatal(err)
+	}
+	db, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if err := db.db.QueryRow("PRAGMA user_version").Scan(&version); err != nil || version != 4 {
+		t.Fatalf("version = %d, error = %v", version, err)
+	}
+	items, err := db.Classifications(ctx, "existing")
+	if err != nil || len(items) != 3 || items[2].ID != "planning" || items[2].Name != "Planning" || items[2].Color != "amber" || items[2].CreatedAt.IsZero() {
+		t.Fatalf("migrated classifications = %+v, error = %v", items, err)
+	}
+	logs, err := db.WorkLogs(ctx, "existing", WorkLogFilter{})
+	if err != nil || len(logs) != 1 || logs[0].ID != "known" || logs[0].ClassificationID != "planning" ||
+		logs[0].TempoWorklogID != "123" || logs[0].Note != "Original note" || logs[0].Seconds != 1800 {
+		t.Fatalf("migrated logs = %+v, error = %v", logs, err)
+	}
+	if err := db.DeleteClassification(ctx, "existing", "planning"); !errors.Is(err, ErrConflict) {
+		t.Fatalf("foreign key protection after migration: %v", err)
+	}
+	custom, err := db.SaveClassification(ctx, "existing", Classification{Name: "Custom", Color: "  #AB12Ef "})
+	if err != nil || custom.Color != "#ab12ef" {
+		t.Fatalf("custom color = %+v, error = %v", custom, err)
+	}
+	if err := db.UpdateWorkLogClassification(ctx, "existing", "known", custom.ID); err != nil {
+		t.Fatalf("link to RGB classification: %v", err)
+	}
+}
+
+func TestUpdateWorkLogClassification(t *testing.T) {
+	db, ctx := testStore(t)
+	input := workLog("22", "OPS-2", "2026-12-01", "development", 3600)
+	input.Note = "From Tempo"
+	if _, err := db.SaveWorkLogs(ctx, "alice", []WorkLog{input}); err != nil {
+		t.Fatal(err)
+	}
+	logs, err := db.WorkLogs(ctx, "alice", WorkLogFilter{})
+	if err != nil || len(logs) != 1 {
+		t.Fatalf("confirmed logs = %+v, error = %v", logs, err)
+	}
+	before := logs[0]
+	foreign, err := db.SaveClassification(ctx, "bob", Classification{Name: "Only Bob", Color: "red"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, bad := range []string{"", " ", "missing", foreign.ID} {
+		if err := db.UpdateWorkLogClassification(ctx, "alice", before.ID, bad); !errors.Is(err, ErrInvalid) {
+			t.Errorf("classification %q: %v", bad, err)
+		}
+	}
+	if err := db.UpdateWorkLogClassification(ctx, "bob", before.ID, foreign.ID); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("cross-user update: %v", err)
+	}
+	if err := db.UpdateWorkLogClassification(ctx, "alice", "missing", "development"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("missing log: %v", err)
+	}
+	if err := db.UpdateWorkLogClassification(ctx, "alice", before.ID, "code-review"); err != nil {
+		t.Fatal(err)
+	}
+	logs, err = db.WorkLogs(ctx, "alice", WorkLogFilter{})
+	if err != nil || len(logs) != 1 {
+		t.Fatalf("updated logs = %+v, error = %v", logs, err)
+	}
+	if before.ClassificationID == logs[0].ClassificationID || !logs[0].UpdatedAt.After(before.UpdatedAt) {
+		t.Fatalf("classification or timestamp did not change: %+v", logs[0])
+	}
+	before.ClassificationID = "code-review"
+	before.UpdatedAt = logs[0].UpdatedAt
+	if !reflect.DeepEqual(before, logs[0]) {
+		t.Fatalf("update changed Tempo data: before %+v, after %+v", before, logs[0])
 	}
 }
 
@@ -74,8 +173,10 @@ func TestClassificationsAndWorkLogLifecycle(t *testing.T) {
 	if _, err := s.SaveClassification(ctx, "alice", Classification{Name: "planning", Color: "blue"}); !errors.Is(err, ErrConflict) {
 		t.Fatalf("case-insensitive conflict: %v", err)
 	}
-	if _, err := s.SaveClassification(ctx, "alice", Classification{Name: "Other", Color: "#abcdef"}); !errors.Is(err, ErrInvalid) {
-		t.Fatalf("unsupported color: %v", err)
+	for _, invalid := range []string{"#abc", "#abcdef00", "#12345g", "rgb(0,0,0)", "pink"} {
+		if _, err := s.SaveClassification(ctx, "alice", Classification{Name: "Other", Color: invalid}); !errors.Is(err, ErrInvalid) {
+			t.Errorf("unsupported color %q: %v", invalid, err)
+		}
 	}
 	next := created
 	next.Name, next.Color = "Design", "green"

@@ -62,6 +62,7 @@ type Store interface {
 	DeleteClassification(ctx context.Context, userID, id string) error
 	WorkLogs(ctx context.Context, userID string, filter WorkLogFilter) ([]WorkLog, error)
 	SaveWorkLogs(ctx context.Context, userID string, logs []WorkLog) (SaveWorkLogsResult, error)
+	UpdateWorkLogClassification(ctx context.Context, userID, id, classificationID string) error
 	DeleteWorkLog(ctx context.Context, userID, id string) error
 	ExistingTempoWorklogIDs(ctx context.Context, userID string, ids []string) (map[string]bool, error)
 	WorkLogSummary(ctx context.Context, userID, mode, period string) (WorkLogSummary, error)

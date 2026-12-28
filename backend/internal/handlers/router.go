@@ -74,6 +74,7 @@ func Router(db store.Store, keys *crypto.Keys, cfg config.Config) *gin.Engine {
 	local.GET("/work-logs/summary", s.workLogSummary)
 	local.GET("/work-logs", s.workLogs)
 	local.POST("/work-logs/confirm", s.confirmWorkLogs)
+	local.PUT("/work-logs/:id", s.updateWorkLogClassification)
 	local.DELETE("/work-logs/:id", s.deleteWorkLog)
 	local.Group("/tempo", s.requireJira).POST("/preview", s.previewTempo)
 	cloud := local.Group("/jira", s.requireJira)

@@ -60,14 +60,52 @@ import { cn, relativeTime } from "@/lib/utils"
 
 import { hasTransitionFields, TransitionFields } from "./transition-fields"
 
-export function StatusBadge({ status }: { status?: Status }) {
+function StatusIcon({
+  status,
+  useJiraIcon,
+}: {
+  status?: Status
+  useJiraIcon?: boolean
+}) {
   const tone = statusTone(status?.name, status?.statusCategory)
+  const [failedUrl, setFailedUrl] = useState<string>()
+  const iconUrl = status?.iconUrl
+  if (useJiraIcon && iconUrl?.startsWith("https://") && failedUrl !== iconUrl) {
+    return (
+      <img
+        src={`/api/jira/avatar?url=${encodeURIComponent(iconUrl)}`}
+        alt=""
+        data-icon="inline-start"
+        className="size-3 shrink-0 object-contain"
+        onError={() => setFailedUrl(iconUrl)}
+      />
+    )
+  }
   const Icon =
     tone === "green" ? CheckCircle2 : tone === "gray" ? Circle : CircleDot
   return (
-    <Badge variant={tone} className="max-w-full">
-      <Icon data-icon="inline-start" className={toneText[tone]} />
-      <span className="truncate">{status?.name ?? "No status"}</span>
+    <Icon data-icon="inline-start" className={cn("shrink-0", toneText[tone])} />
+  )
+}
+
+export function StatusBadge({
+  status,
+  compact,
+}: {
+  status?: Status
+  compact?: boolean
+}) {
+  const tone = statusTone(status?.name, status?.statusCategory)
+  const name = status?.name ?? "No status"
+  return (
+    <Badge
+      variant={tone}
+      className={cn("max-w-full", compact && "min-w-0 shrink justify-start")}
+    >
+      <StatusIcon status={status} useJiraIcon={compact} />
+      <span className="min-w-0 truncate" title={name}>
+        {name}
+      </span>
     </Badge>
   )
 }
@@ -97,7 +135,7 @@ export function StatusMenu({
             variant={compact ? "property" : "ghost"}
             className={
               compact
-                ? "h-auto min-h-8 w-full min-w-0 justify-between px-2.5 py-1.5"
+                ? "h-auto min-h-8 w-full min-w-0 justify-between overflow-hidden px-2.5 py-1.5"
                 : "max-w-full min-w-0"
             }
             size={compact ? "default" : "sm"}
@@ -107,7 +145,7 @@ export function StatusMenu({
             {change.isPending ? (
               <Spinner data-icon="inline-start" />
             ) : (
-              <StatusBadge status={issue.fields.status} />
+              <StatusBadge status={issue.fields.status} compact={compact} />
             )}
             <ChevronDown data-icon="inline-end" />
           </Button>
@@ -122,7 +160,11 @@ export function StatusMenu({
                   else change.mutate({ key: issue.key, transition })
                 }}
               >
-                <CircleDot />
+                {compact ? (
+                  <StatusIcon status={transition.to} useJiraIcon />
+                ) : (
+                  <CircleDot />
+                )}
                 {transition.name}
               </DropdownMenuItem>
             ))}

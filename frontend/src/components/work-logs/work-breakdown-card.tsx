@@ -21,7 +21,12 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip"
 import { workLogSummaryQuery, type WorkLogSummary } from "@/hooks/use-work-logs"
-import { formatDuration, workColors } from "@/lib/work-colors"
+import {
+  formatDuration,
+  needsDarkWorkColorLabel,
+  resolveWorkColor,
+} from "@/lib/work-colors"
+import { cn } from "@/lib/utils"
 import { ColorDot } from "./classification-fields"
 import { PeriodControls, useWorkPeriod } from "./period-controls"
 import { SyncTempoDialog } from "./sync-tempo-dialog"
@@ -171,11 +176,18 @@ function TimeBar({ summary }: { summary: WorkLogSummary }) {
                 aria-label={details}
                 className="@container grid min-w-0 place-items-center overflow-hidden focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
                 style={{
-                  backgroundColor: workColors[item.color],
+                  backgroundColor: resolveWorkColor(item.color),
                   flex: `${item.seconds} 1 0px`,
                 }}
               >
-                <span className="hidden text-center text-xs font-semibold whitespace-nowrap text-white @min-[3rem]:block">
+                <span
+                  className={cn(
+                    "hidden text-center text-xs font-semibold whitespace-nowrap @min-[3rem]:block",
+                    needsDarkWorkColorLabel(item.color)
+                      ? "text-black"
+                      : "text-white"
+                  )}
+                >
                   {label}
                 </span>
               </button>

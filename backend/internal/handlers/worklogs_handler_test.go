@@ -106,20 +106,37 @@ func TestLocalWorkLogEndpoints(t *testing.T) {
 		t.Fatalf("logs: %+v", logs)
 	}
 	id := logs[0].ID
-	change := `{"classificationId":"` + custom.ID + `","workedDate":"2027-01-02","seconds":7200,"note":"Updated"}`
-	app.request(t, "PUT", "/work-logs/"+id, change, 404)
+	path := "/work-logs/" + id
+	change := `{"classificationId":"` + custom.ID + `"}`
+	for _, extra := range []string{`"seconds":7200`, `"workedDate":"2027-01-02"`, `"note":"Updated"`, `"issueKey":"APP-2"`} {
+		app.request(t, "PUT", path, strings.TrimSuffix(change, "}")+","+extra+"}", 400)
+	}
+	app.request(t, "PUT", path, `{"classificationId":""}`, 400)
+	app.request(t, "PUT", path, `{"classificationId":"missing"}`, 400)
+	app.request(t, "PUT", path, change, 204)
+	updated := readWorkLogJSON[[]store.WorkLog](t, app.request(t, "GET", "/work-logs?classificationId="+custom.ID, "", 200))
+	if len(updated) != 1 || updated[0].ClassificationID != custom.ID || updated[0].Seconds != logs[0].Seconds ||
+		updated[0].WorkedDate != logs[0].WorkedDate || updated[0].Note != logs[0].Note || updated[0].IssueKey != logs[0].IssueKey {
+		t.Fatalf("classification-only update: %+v", updated)
+	}
 	summary := readWorkLogJSON[store.WorkLogSummary](t, app.request(t, "GET", "/work-logs/summary?mode=year&period=2026", "", 200))
-	if summary.TotalSeconds != 3600 || summary.EntryCount != 1 || summary.DistinctTicketCount != 1 || len(summary.Buckets) != 12 || summary.Buckets[11].ByClassification["development"] != 1 {
+	if summary.TotalSeconds != 3600 || summary.EntryCount != 1 || summary.DistinctTicketCount != 1 || len(summary.Buckets) != 12 || summary.Buckets[11].ByClassification[custom.ID] != 1 {
 		t.Fatalf("summary: %+v", summary)
 	}
 	alice := app.cookie
 	app.register(t, "bob")
+	foreign := readWorkLogJSON[store.Classification](t, app.request(t, "POST", "/classifications", `{"name":"Private","color":" #DDeeFF "}`, 201))
+	if foreign.Color != "#ddeeff" {
+		t.Fatalf("normalized RGB color: %+v", foreign)
+	}
+	app.request(t, "PUT", path, `{"classificationId":"`+foreign.ID+`"}`, 404)
 	app.request(t, "DELETE", "/work-logs/"+id, "", 404)
 	app.request(t, "DELETE", "/classifications/"+custom.ID, "", 404)
 	if found := readWorkLogJSON[[]store.WorkLog](t, app.request(t, "GET", "/work-logs", "", 200)); len(found) != 0 {
 		t.Fatalf("other user's logs: %+v", found)
 	}
 	app.cookie = alice
+	app.request(t, "PUT", path, `{"classificationId":"`+foreign.ID+`"}`, 400)
 	app.request(t, "DELETE", "/work-logs/"+id, "", 204)
 	app.request(t, "DELETE", "/classifications/development", "", 204)
 	app.request(t, "DELETE", "/classifications/"+custom.ID, "", 204)

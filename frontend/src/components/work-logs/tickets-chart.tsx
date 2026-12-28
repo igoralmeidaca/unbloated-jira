@@ -6,7 +6,7 @@ import {
   type ChartConfig,
 } from "@/components/ui/chart"
 import type { PeriodMode, WorkLogSummary } from "@/hooks/use-work-logs"
-import { workColors } from "@/lib/work-colors"
+import { resolveWorkColor } from "@/lib/work-colors"
 
 export function TicketsChart({
   summary,
@@ -24,7 +24,7 @@ export function TicketsChart({
   const config: ChartConfig = Object.fromEntries(
     series.map((item) => [
       item.key,
-      { label: item.name, color: workColors[item.color] },
+      { label: item.name, color: resolveWorkColor(item.color) },
     ])
   )
   const shortMonth = new Intl.DateTimeFormat(undefined, {
@@ -98,7 +98,7 @@ export function TicketsChart({
             key={item.key}
             dataKey={item.key}
             stackId="tickets"
-            fill={workColors[item.color]}
+            fill={resolveWorkColor(item.color)}
             maxBarSize={24}
             isAnimationActive={false}
             shape={({ x, y, width, height, fill, originalDataIndex }) => {

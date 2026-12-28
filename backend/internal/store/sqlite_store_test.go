@@ -37,7 +37,7 @@ func TestMigrationSessionsAndCredentials(t *testing.T) {
 	if err := s.db.QueryRow("PRAGMA journal_mode").Scan(&wal); err != nil || wal != "wal" {
 		t.Fatalf("WAL=%q err=%v", wal, err)
 	}
-	if err := s.db.QueryRow("PRAGMA user_version").Scan(&version); err != nil || version != 3 {
+	if err := s.db.QueryRow("PRAGMA user_version").Scan(&version); err != nil || version != 4 {
 		t.Fatalf("migration=%d err=%v", version, err)
 	}
 	if err := s.CreateUser(ctx, User{ID: "duplicate", Email: "ALICE@example.test", Name: "Duplicate", Password: []byte("hash")}); !errors.Is(err, ErrConflict) {

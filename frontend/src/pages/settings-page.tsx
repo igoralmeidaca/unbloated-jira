@@ -681,7 +681,7 @@ function TemplateSettings({ configured }: { configured: boolean }) {
     ]),
   ]
   return (
-    <Card className="max-w-5xl">
+    <Card>
       <CardHeader>
         <CardTitle>Field templates</CardTitle>
         <CardDescription>
