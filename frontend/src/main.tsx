@@ -76,6 +76,24 @@ function RoutePage({ children }: { children: ReactNode }) {
   )
 }
 
+function ResetScrollOnPageChange() {
+  const { pathname } = useLocation()
+
+  useLayoutEffect(() => {
+    const previous = window.history.scrollRestoration
+    window.history.scrollRestoration = "manual"
+    return () => {
+      window.history.scrollRestoration = previous
+    }
+  }, [])
+
+  useLayoutEffect(() => {
+    window.scrollTo({ top: 0, left: 0, behavior: "instant" })
+  }, [pathname])
+
+  return null
+}
+
 function PageTransition({ children }: { children: ReactNode }) {
   const { pathname } = useLocation()
   const pageRef = useRef<HTMLDivElement>(null)
@@ -136,6 +154,7 @@ createRoot(document.getElementById("root")!).render(
       <TooltipProvider>
         <QueryClientProvider client={query}>
           <BrowserRouter>
+            <ResetScrollOnPageChange />
             <Routes>
               <Route path="/login" element={<LoginPage />} />
               <Route element={<AppShell />}>

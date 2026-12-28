@@ -279,7 +279,7 @@ function IssueContent({
         <header className="flex min-w-0 items-start gap-2">
           {summary === undefined ? (
             <div className="flex min-w-0 flex-1 items-start gap-2">
-              <h1 className="min-w-0 text-2xl font-semibold tracking-tight text-balance wrap-break-word">
+              <h1 className="min-w-0 text-2xl font-semibold tracking-tight wrap-break-word">
                 {fields.summary}
               </h1>
               {detail.editmeta.fields?.summary && (
