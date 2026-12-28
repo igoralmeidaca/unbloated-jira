@@ -21,6 +21,7 @@ import { UserAvatar } from "@/components/common"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { Field, FieldDescription, FieldGroup } from "@/components/ui/field"
+import { ShineBorder } from "@/components/ui/shine-border"
 import { Spinner } from "@/components/ui/spinner"
 import { api, issuePath } from "@/lib/api"
 import type { Attachment, JiraUser, Node } from "@/lib/types"
@@ -306,9 +307,17 @@ export function CommentEditor({
           <div id={labelId} className="text-sm font-medium">
             {label}
           </div>
-          <div
-            className="flex flex-col gap-1 rounded-xl border bg-muted/50 p-1 focus-within:ring-2 focus-within:ring-ring/40"
-            onDragOver={(event) => {
+          <div className="group/composer relative isolate rounded-xl">
+            <ShineBorder
+              borderWidth={2}
+              duration={6}
+              glow
+              glowClassName="opacity-0 transition-opacity duration-300 [animation-play-state:paused] group-focus-within/composer:opacity-55 group-focus-within/composer:[animation-play-state:running]"
+              className="opacity-0 transition-opacity duration-300 [animation-play-state:paused] group-focus-within/composer:opacity-100 group-focus-within/composer:[animation-play-state:running]"
+            />
+            <div
+              className="relative flex flex-col gap-1 rounded-xl border bg-tray p-1 transition-colors group-focus-within/composer:border-transparent"
+              onDragOver={(event) => {
               if (event.dataTransfer.types.includes("Files")) {
                 event.preventDefault()
                 event.dataTransfer.dropEffect = "copy"
@@ -389,6 +398,7 @@ export function CommentEditor({
                 event.currentTarget.value = ""
               }}
             />
+            </div>
           </div>
         </Field>
         {uploadError && (
