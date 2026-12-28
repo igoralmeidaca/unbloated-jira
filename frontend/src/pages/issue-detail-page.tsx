@@ -3,7 +3,7 @@ import { IssueTypeBadge } from "@/components/issues/issue-tones"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { Copy, ExternalLink, Pencil, RefreshCw } from "lucide-react"
 import { useEffect, useState } from "react"
-import { Link, useParams } from "react-router-dom"
+import { useParams } from "react-router-dom"
 import { toast } from "sonner"
 import { Failure, LoadingRows } from "@/components/common"
 import { ADF, toMarkdown } from "@/components/issues/adf"
@@ -16,15 +16,6 @@ import {
 import { MergeRequests } from "@/components/issues/merge-requests"
 import { Properties } from "@/components/issues/templates"
 import { TimeTracking } from "@/components/issues/time-tracking"
-import { Badge } from "@/components/ui/badge"
-import {
-  Breadcrumb,
-  BreadcrumbItem,
-  BreadcrumbLink,
-  BreadcrumbList,
-  BreadcrumbPage,
-  BreadcrumbSeparator,
-} from "@/components/ui/breadcrumb"
 import { Separator } from "@/components/ui/separator"
 import { Button } from "@/components/ui/button"
 import {
@@ -276,43 +267,20 @@ function IssueContent({
   return (
     <div className="grid min-w-0 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_300px] xl:grid-cols-[minmax(0,1fr)_320px]">
       <div className="flex min-w-0 flex-col gap-3 lg:col-start-1 lg:row-start-1">
-        <div className="flex min-w-0 items-center justify-between gap-2">
-          <Breadcrumb className="min-w-0">
-            <BreadcrumbList className="flex-nowrap gap-1.5 sm:gap-2">
-              <BreadcrumbItem>
-                <BreadcrumbLink asChild>
-                  <Link to="/issues">Issues</Link>
-                </BreadcrumbLink>
-              </BreadcrumbItem>
+        <div className="flex min-w-0 items-center gap-2">
+          {(fields.project || fields.issuetype) && (
+            <div className="flex min-w-0 items-center gap-2 overflow-hidden text-sm text-muted-foreground">
               {fields.project && (
-                <>
-                  <BreadcrumbSeparator>/</BreadcrumbSeparator>
-                  <BreadcrumbItem className="min-w-0">
-                    <span className="truncate" title={fields.project.name}>
-                      {fields.project.name}
-                    </span>
-                  </BreadcrumbItem>
-                </>
+                <span className="truncate" title={fields.project.name}>
+                  {fields.project.name}
+                </span>
               )}
               {fields.issuetype && (
-                <>
-                  <BreadcrumbSeparator>/</BreadcrumbSeparator>
-                  <BreadcrumbItem>
-                    <IssueTypeBadge name={fields.issuetype.name} />
-                  </BreadcrumbItem>
-                </>
+                <IssueTypeBadge name={fields.issuetype.name} />
               )}
-              <BreadcrumbSeparator>/</BreadcrumbSeparator>
-              <BreadcrumbItem>
-                <BreadcrumbPage className="whitespace-nowrap">
-                  <Badge variant="issueKey" className="font-mono">
-                    {issue.key}
-                  </Badge>
-                </BreadcrumbPage>
-              </BreadcrumbItem>
-            </BreadcrumbList>
-          </Breadcrumb>
-          <div className="flex shrink-0 items-center gap-0.5">
+            </div>
+          )}
+          <div className="ml-auto flex shrink-0 items-center gap-0.5">
             <Button
               variant="ghost"
               size="xs"
