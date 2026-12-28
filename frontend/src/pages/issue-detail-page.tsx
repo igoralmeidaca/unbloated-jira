@@ -1,7 +1,6 @@
 import { usePageTitle } from "@/hooks/use-page-title"
-import { IssueTypeBadge } from "@/components/issues/issue-tones"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
-import { Copy, ExternalLink, Pencil, RefreshCw } from "lucide-react"
+import { Copy, Ellipsis, ExternalLink, Pencil, RefreshCw } from "lucide-react"
 import { useEffect, useState } from "react"
 import { useParams } from "react-router-dom"
 import { toast } from "sonner"
@@ -31,6 +30,13 @@ import {
   FieldGroup,
   FieldLabel,
 } from "@/components/ui/field"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
 import { Input } from "@/components/ui/input"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Spinner } from "@/components/ui/spinner"
@@ -256,6 +262,9 @@ function IssueContent({
       sidebarRuns.push({ pinned: card.pinned, cards: [card] })
     }
   }
+  const jiraIssueUrl = jiraSiteUrl
+    ? `${jiraSiteUrl}/browse/${encodeURIComponent(issue.key)}`
+    : undefined
   async function copyKey() {
     try {
       await navigator.clipboard.writeText(issue.key)
@@ -266,21 +275,68 @@ function IssueContent({
   }
   return (
     <div className="grid min-w-0 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_300px] xl:grid-cols-[minmax(0,1fr)_320px]">
-      <div className="flex min-w-0 flex-col gap-3 lg:col-start-1 lg:row-start-1">
-        <div className="flex min-w-0 items-center gap-2">
-          {(fields.project || fields.issuetype) && (
-            <div className="flex min-w-0 items-center gap-2 overflow-hidden text-sm text-muted-foreground">
-              {fields.project && (
-                <span className="truncate" title={fields.project.name}>
-                  {fields.project.name}
-                </span>
-              )}
-              {fields.issuetype && (
-                <IssueTypeBadge name={fields.issuetype.name} />
+      <div className="flex min-w-0 flex-col gap-4">
+        <header className="flex min-w-0 items-start gap-2">
+          {summary === undefined ? (
+            <div className="flex min-w-0 flex-1 items-start gap-2">
+              <h1 className="min-w-0 text-2xl font-semibold tracking-tight text-balance wrap-break-word">
+                {fields.summary}
+              </h1>
+              {detail.editmeta.fields?.summary && (
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label="Edit summary"
+                  onClick={() => setSummary(fields.summary)}
+                >
+                  <Pencil data-icon="inline-start" />
+                </Button>
               )}
             </div>
+          ) : (
+            <form
+              className="min-w-0 flex-1"
+              onSubmit={(event) => {
+                event.preventDefault()
+                if (summary.trim())
+                  update.mutate(
+                    { fields: { summary: summary.trim() } },
+                    { onSuccess: () => setSummary(undefined) }
+                  )
+              }}
+            >
+              <FieldGroup className="gap-2">
+                <Field>
+                  <FieldLabel htmlFor="edit-summary">Summary</FieldLabel>
+                  <Input
+                    autoFocus
+                    id="edit-summary"
+                    value={summary}
+                    onChange={(e) => setSummary(e.target.value)}
+                    required
+                    maxLength={255}
+                  />
+                </Field>
+                <Field orientation="horizontal">
+                  <Button
+                    type="submit"
+                    disabled={update.isPending || !summary.trim()}
+                  >
+                    {update.isPending && <Spinner data-icon="inline-start" />}Save
+                    summary
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => setSummary(undefined)}
+                  >
+                    Cancel
+                  </Button>
+                </Field>
+              </FieldGroup>
+            </form>
           )}
-          <div className="ml-auto flex shrink-0 items-center gap-0.5">
+          <div className="hidden shrink-0 items-center gap-0.5 lg:flex">
             <Button
               variant="ghost"
               size="xs"
@@ -291,10 +347,10 @@ function IssueContent({
               <Copy data-icon="inline-start" />
               <span className="hidden xl:inline">Copy key</span>
             </Button>
-            {jiraSiteUrl && (
+            {jiraIssueUrl && (
               <Button variant="ghost" size="xs" asChild>
                 <a
-                  href={`${jiraSiteUrl}/browse/${encodeURIComponent(issue.key)}`}
+                  href={jiraIssueUrl}
                   target="_blank"
                   rel="noreferrer"
                   aria-label="Open in Jira"
@@ -325,67 +381,42 @@ function IssueContent({
               <span className="hidden xl:inline">Refresh</span>
             </Button>
           </div>
-        </div>
-        {summary === undefined ? (
-          <div className="flex items-start gap-2">
-            <h1 className="min-w-0 text-2xl font-semibold tracking-tight text-balance wrap-break-word">
-              {fields.summary}
-            </h1>
-            {detail.editmeta.fields?.summary && (
+          <DropdownMenu modal={false}>
+            <DropdownMenuTrigger asChild>
               <Button
                 variant="ghost"
                 size="icon-sm"
-                aria-label="Edit summary"
-                onClick={() => setSummary(fields.summary)}
+                aria-label="Issue actions"
+                className="lg:hidden"
               >
-                <Pencil />
+                <Ellipsis />
               </Button>
-            )}
-          </div>
-        ) : (
-          <form
-            onSubmit={(event) => {
-              event.preventDefault()
-              if (summary.trim())
-                update.mutate(
-                  { fields: { summary: summary.trim() } },
-                  { onSuccess: () => setSummary(undefined) }
-                )
-            }}
-          >
-            <FieldGroup className="gap-2">
-              <Field>
-                <FieldLabel htmlFor="edit-summary">Summary</FieldLabel>
-                <Input
-                  autoFocus
-                  id="edit-summary"
-                  value={summary}
-                  onChange={(e) => setSummary(e.target.value)}
-                  required
-                  maxLength={255}
-                />
-              </Field>
-              <Field orientation="horizontal">
-                <Button
-                  type="submit"
-                  disabled={update.isPending || !summary.trim()}
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="lg:hidden">
+              <DropdownMenuGroup>
+                <DropdownMenuItem onSelect={() => void copyKey()}>
+                  <Copy />
+                  Copy key
+                </DropdownMenuItem>
+                {jiraIssueUrl && (
+                  <DropdownMenuItem asChild>
+                    <a href={jiraIssueUrl} target="_blank" rel="noreferrer">
+                      <ExternalLink />
+                      Open in Jira
+                    </a>
+                  </DropdownMenuItem>
+                )}
+                <DropdownMenuItem
+                  disabled={refreshing}
+                  onSelect={() => void refresh()}
                 >
-                  {update.isPending && <Spinner data-icon="inline-start" />}Save
-                  summary
-                </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => setSummary(undefined)}
-                >
-                  Cancel
-                </Button>
-              </Field>
-            </FieldGroup>
-          </form>
-        )}
-      </div>
-      <div className="flex min-w-0 flex-col gap-4 lg:col-start-1 lg:row-start-2">
+                  <RefreshCw />
+                  Refresh
+                </DropdownMenuItem>
+              </DropdownMenuGroup>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </header>
         <Card>
           <CardHeader>
             <div className="flex items-center justify-between gap-3">
@@ -498,7 +529,7 @@ function IssueContent({
       </div>
       <aside
         className={cn(
-          "flex min-w-0 flex-col gap-4 lg:col-start-2 lg:row-span-2 lg:row-start-1",
+          "flex min-w-0 flex-col gap-4",
           allPinned
             ? "self-start lg:sticky lg:top-4"
             : anyPinned
