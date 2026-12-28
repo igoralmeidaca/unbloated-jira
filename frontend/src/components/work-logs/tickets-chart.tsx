@@ -56,7 +56,7 @@ export function TicketsChart({
     }
   })
   return (
-    <ChartContainer config={config} className="h-52 w-full lg:mt-auto">
+    <ChartContainer config={config} className="h-60 w-full">
       <BarChart
         accessibilityLayer
         data={chartData}

@@ -31,7 +31,7 @@ export default function TimePieChart({ summary }: { summary: WorkLogSummary }) {
   return (
     <ChartContainer
       config={config}
-      className="h-52 w-full"
+      className="h-60 w-full"
       aria-label="Time spent by classification"
     >
       <PieChart
@@ -67,7 +67,7 @@ function TimeSlices({ data }: { data: TimeSlice[] }) {
 
   const cx = width / 2
   const cy = height / 2
-  const radius = Math.max(0, Math.min(height * 0.34, cx - 62))
+  const radius = Math.max(0, Math.min(height * 0.37, cx - 64))
   const labels = layoutSliceLabels(data, cx, cy, radius)
 
   return (

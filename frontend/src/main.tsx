@@ -1,8 +1,14 @@
-import { lazy, StrictMode, Suspense } from "react"
+import { lazy, StrictMode, Suspense, type ReactNode } from "react"
 import { createRoot } from "react-dom/client"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { ThemeProvider } from "next-themes"
-import { BrowserRouter, Link, Route, Routes } from "react-router-dom"
+import {
+  BrowserRouter,
+  Link,
+  Route,
+  Routes,
+  useLocation,
+} from "react-router-dom"
 import { AppShell } from "@/components/layout/app-shell"
 import { LoadingRows, Nothing } from "@/components/common"
 import { Button } from "@/components/ui/button"
@@ -55,6 +61,20 @@ function RouteLoading() {
   )
 }
 
+function RoutePage({ children }: { children: ReactNode }) {
+  const { pathname } = useLocation()
+  return (
+    <Suspense fallback={<RouteLoading />}>
+      <div
+        key={pathname}
+        className="page-enter flex min-w-0 flex-1 flex-col gap-6"
+      >
+        {children}
+      </div>
+    </Suspense>
+  )
+}
+
 const query = new QueryClient({
   defaultOptions: {
     queries: {
@@ -82,68 +102,70 @@ createRoot(document.getElementById("root")!).render(
                 <Route
                   index
                   element={
-                    <Suspense fallback={<RouteLoading />}>
+                    <RoutePage>
                       <DashboardPage />
-                    </Suspense>
+                    </RoutePage>
                   }
                 />
                 <Route
                   path="issues"
                   element={
-                    <Suspense fallback={<RouteLoading />}>
+                    <RoutePage>
                       <IssuesPage />
-                    </Suspense>
+                    </RoutePage>
                   }
                 />
                 <Route
                   path="issues/:key"
                   element={
-                    <Suspense fallback={<RouteLoading />}>
+                    <RoutePage>
                       <IssueDetailPage />
-                    </Suspense>
+                    </RoutePage>
                   }
                 />
                 <Route
                   path="boards"
                   element={
-                    <Suspense fallback={<RouteLoading />}>
+                    <RoutePage>
                       <BoardsPage />
-                    </Suspense>
+                    </RoutePage>
                   }
                 />
                 <Route
                   path="boards/:boardId"
                   element={
-                    <Suspense fallback={<RouteLoading />}>
+                    <RoutePage>
                       <BoardsPage />
-                    </Suspense>
+                    </RoutePage>
                   }
                 />
                 <Route
                   path="work-logs"
                   element={
-                    <Suspense fallback={<RouteLoading />}>
+                    <RoutePage>
                       <WorkLogsPage />
-                    </Suspense>
+                    </RoutePage>
                   }
                 />
                 <Route
                   path="settings"
                   element={
-                    <Suspense fallback={<RouteLoading />}>
+                    <RoutePage>
                       <SettingsPage />
-                    </Suspense>
+                    </RoutePage>
                   }
                 />
                 <Route
                   path="*"
                   element={
-                    <div className="flex flex-col items-center gap-3">
-                      <Nothing title="Page not found" />
-                      <Button asChild>
-                        <Link to="/">Back to dashboard</Link>
-                      </Button>
-                    </div>
+                    <RoutePage>
+                      <div className="flex flex-col items-center gap-3">
+                        <Nothing title="Page not found" />
+                        <Button asChild>
+                          <Link to="/">Back to dashboard</Link>
+                        </Button>
+                      </div>
+                    </RoutePage>
                   }
                 />
               </Route>

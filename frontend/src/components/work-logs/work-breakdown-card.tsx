@@ -45,7 +45,7 @@ export function WorkBreakdownCard() {
       <CardContent>
         {summary.isPending && (
           <Skeleton
-            className="h-52 w-full"
+            className="h-60 w-full"
             aria-label="Loading work breakdown"
           />
         )}
@@ -77,7 +77,7 @@ export function WorkBreakdownCard() {
                 <Suspense
                   fallback={
                     <Skeleton
-                      className="h-52 w-full lg:mt-auto"
+                      className="h-60 w-full"
                       aria-label="Loading tickets chart"
                     />
                   }
@@ -102,37 +102,31 @@ export function WorkBreakdownCard() {
               className="flex min-w-0 flex-col gap-3"
             >
               <div className="flex flex-col gap-1">
-                <h2 className="font-semibold">Time spent</h2>
+                <div className="flex items-center gap-2">
+                  <h2 className="font-semibold">Time spent</h2>
+                  <Badge variant="secondary" className="tabular-nums">
+                    {formatDuration(summary.data.totalSeconds)}
+                  </Badge>
+                </div>
                 <p className="text-sm text-muted-foreground">
                   Total hours logged in{" "}
                   {period.mode === "month" ? period.monthName : period.label}
                 </p>
               </div>
-              <div className="flex flex-col gap-3">
-                <p className="flex flex-wrap items-baseline gap-x-1.5 gap-y-1 text-muted-foreground">
-                  <strong className="text-3xl font-bold tracking-tight text-foreground tabular-nums">
-                    {formatDuration(summary.data.totalSeconds)}
-                  </strong>
-                  <span>
-                    across {summary.data.entryCount} synced{" "}
-                    {summary.data.entryCount === 1 ? "entry" : "entries"}
-                  </span>
-                </p>
-                {summary.data.entryCount ? (
-                  <Suspense
-                    fallback={
-                      <Skeleton
-                        className="h-52 w-full"
-                        aria-label="Loading time spent chart"
-                      />
-                    }
-                  >
-                    <TimePieChart summary={summary.data} />
-                  </Suspense>
-                ) : (
-                  <Nothing title="No time logged for this period" />
-                )}
-              </div>
+              {summary.data.entryCount ? (
+                <Suspense
+                  fallback={
+                    <Skeleton
+                      className="h-60 w-full"
+                      aria-label="Loading time spent chart"
+                    />
+                  }
+                >
+                  <TimePieChart summary={summary.data} />
+                </Suspense>
+              ) : (
+                <Nothing title="No time logged for this period" />
+              )}
             </section>
           </div>
         )}

@@ -92,9 +92,7 @@ export function WorkLogsPage() {
   const classifications = useQuery(classificationsQuery)
   return (
     <>
-      <Heading title="Work logs">
-        <SyncTempoDialog />
-      </Heading>
+      <Heading title="Work logs" />
       {classifications.isError && (
         <Failure
           error={classifications.error}
@@ -273,7 +271,12 @@ function ConfirmedLogs({
   return (
     <Card>
       <CardHeader>
-        <PeriodControls period={period} />
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <PeriodControls period={period} />
+          <div className="ml-auto">
+            <SyncTempoDialog />
+          </div>
+        </div>
       </CardHeader>
       <CardContent className="min-w-0">
         <div className="overflow-hidden rounded-lg border">
