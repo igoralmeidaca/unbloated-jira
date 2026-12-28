@@ -14,6 +14,9 @@ type ShineBorderProps = Omit<React.ComponentProps<"div">, "color"> & {
   paused?: boolean
 }
 
+const spinnerClassName =
+  "absolute top-1/2 left-1/2 size-[150cqmax] -translate-1/2 will-change-transform motion-reduce:[--shine-duration-multiplier:2]"
+
 function toList(color: string | string[]) {
   return Array.isArray(color) ? color : [color]
 }
@@ -41,7 +44,7 @@ function ShineBorder({
   const colors = toList(color)
   const spinnerStyle: React.CSSProperties = {
     backgroundImage: conicGradientFor(variant, colors),
-    animation: `shine-rotate ${duration}s linear infinite`,
+    animation: `shine-rotate calc(${duration}s * var(--shine-duration-multiplier, 1)) linear infinite`,
     animationDirection: reverse ? "reverse" : undefined,
     animationPlayState: paused ? "paused" : undefined,
   }
@@ -55,10 +58,7 @@ function ShineBorder({
           className="pointer-events-none absolute -inset-px -z-10 rounded-[inherit] opacity-60 blur-md"
         >
           <div className="relative size-full overflow-hidden rounded-[inherit] [container-type:size]">
-            <div
-              className="absolute top-1/2 left-1/2 size-[150cqmax] -translate-1/2 will-change-transform motion-reduce:animate-none!"
-              style={spinnerStyle}
-            />
+            <div className={spinnerClassName} style={spinnerStyle} />
           </div>
         </div>
       )}
@@ -80,10 +80,7 @@ function ShineBorder({
         }}
         {...props}
       >
-        <div
-          className="absolute top-1/2 left-1/2 size-[150cqmax] -translate-1/2 will-change-transform motion-reduce:animate-none!"
-          style={spinnerStyle}
-        />
+        <div className={spinnerClassName} style={spinnerStyle} />
       </div>
     </>
   )
