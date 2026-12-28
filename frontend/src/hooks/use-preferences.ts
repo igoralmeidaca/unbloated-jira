@@ -16,6 +16,10 @@ export interface PinnedDetailCards {
   properties: boolean
   timeTracking: boolean
 }
+export interface CollapsedDetailCards {
+  properties: boolean
+  timeTracking: boolean
+}
 export interface Preferences {
   columns: TableColumns
   pinnedBoards: string[]
@@ -25,11 +29,13 @@ export interface Preferences {
   groupByStatus: boolean
   groupWorkLogsByDay: boolean
   pinnedDetailCards: PinnedDetailCards
+  collapsedDetailCards: CollapsedDetailCards
 }
 export type PreferenceUpdate = Partial<
-  Omit<Preferences, "pinnedDetailCards">
+  Omit<Preferences, "pinnedDetailCards" | "collapsedDetailCards">
 > & {
   pinnedDetailCards?: Partial<PinnedDetailCards>
+  collapsedDetailCards?: Partial<CollapsedDetailCards>
 }
 const key = ["preferences"]
 

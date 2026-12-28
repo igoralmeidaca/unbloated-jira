@@ -5,11 +5,9 @@ import {
   Download,
   ExternalLink,
   Link2,
-  RefreshCw,
   Upload,
 } from "lucide-react"
 import { useRef, useState } from "react"
-import { useTheme } from "next-themes"
 import { useNavigate, useSearchParams } from "react-router-dom"
 import { toast } from "sonner"
 import { Failure, Heading, LoadingRows } from "@/components/common"
@@ -25,6 +23,7 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
+  AlertDialogTrigger,
 } from "@/components/ui/alert-dialog"
 import { Button } from "@/components/ui/button"
 import {
@@ -47,7 +46,6 @@ import { Separator } from "@/components/ui/separator"
 import { Spinner } from "@/components/ui/spinner"
 import { Switch } from "@/components/ui/switch"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import {
   filtersQuery,
   metaQuery,
@@ -62,7 +60,7 @@ const tabs = [
   ["jira", "Jira connection"],
   ["templates", "Field templates"],
   ["filters", "Saved filters"],
-  ["appearance", "Appearance"],
+  ["developer", "Developer"],
   ["account", "Account"],
 ] as const
 
@@ -71,6 +69,7 @@ export function SettingsPage() {
   const [params, setParams] = useSearchParams()
   const selected = params.get("tab")
   const tab = tabs.find(([key]) => key === selected)?.[0] ?? "jira"
+  const onboarding = params.get("onboarding") === "1"
   const viewer = useQuery(viewerQuery)
   if (!viewer.data) return <LoadingRows />
   return (
@@ -92,8 +91,20 @@ export function SettingsPage() {
           ))}
         </TabsList>
         <TabsContent value="jira" className="flex flex-col gap-5">
-          <Connection onboarding={params.get("onboarding") === "1"} />
-          <TempoIntegration viewer={viewer.data} />
+          {onboarding && (
+            <Alert>
+              <Link2 />
+              <AlertTitle>Connect Jira to get started</AlertTitle>
+              <AlertDescription>
+                Enter your Jira Cloud site, Atlassian email, and an API token to
+                open your workspace.
+              </AlertDescription>
+            </Alert>
+          )}
+          <div className="grid items-start gap-5 lg:grid-cols-2">
+            <Connection onboarding={onboarding} />
+            <TempoIntegration viewer={viewer.data} />
+          </div>
         </TabsContent>
         <TabsContent value="templates">
           {tab === "templates" && (
@@ -102,7 +113,7 @@ export function SettingsPage() {
         </TabsContent>
         <TabsContent value="filters">
           {tab === "filters" && (
-            <Card>
+            <Card className="max-w-xl">
               <CardHeader>
                 <CardTitle>Saved filters</CardTitle>
                 <CardDescription>
@@ -117,8 +128,8 @@ export function SettingsPage() {
             </Card>
           )}
         </TabsContent>
-        <TabsContent value="appearance">
-          <Appearance />
+        <TabsContent value="developer">
+          <DeveloperSettings />
         </TabsContent>
         <TabsContent value="account">
           <Account viewer={viewer.data} />
@@ -234,28 +245,10 @@ function ConnectionForm({
       toast.success("Jira disconnected")
     },
   })
-  const refresh = useMutation({
-    mutationFn: () => api<void>("/settings/cache/refresh", "POST"),
-    onSuccess: async () => {
-      await client.invalidateQueries({ queryKey: ["jira"] })
-      toast.success("Jira metadata refreshed")
-    },
-    onError: (error) => toast.error(error.message),
-  })
   const busy = connect.isPending || disconnect.isPending
   const error = connect.error ?? disconnect.error
   return (
-    <div className="flex max-w-3xl flex-col gap-4">
-      {onboarding && (
-        <Alert>
-          <Link2 />
-          <AlertTitle>Connect Jira to get started</AlertTitle>
-          <AlertDescription>
-            Enter your Jira Cloud site, Atlassian email, and an API token to
-            open your workspace.
-          </AlertDescription>
-        </Alert>
-      )}
+    <>
       <Card>
         <CardHeader>
           <CardTitle>Jira Cloud connection</CardTitle>
@@ -369,31 +362,6 @@ function ConnectionForm({
           )}
         </CardFooter>
       </Card>
-      {config.configured && (
-        <Card>
-          <CardHeader>
-            <CardTitle>Jira metadata</CardTitle>
-            <CardDescription>
-              Refresh cached fields, projects, statuses, boards, and user search
-              results.
-            </CardDescription>
-          </CardHeader>
-          <CardFooter>
-            <Button
-              variant="outline"
-              disabled={refresh.isPending}
-              onClick={() => refresh.mutate()}
-            >
-              {refresh.isPending ? (
-                <Spinner data-icon="inline-start" />
-              ) : (
-                <RefreshCw data-icon="inline-start" />
-              )}
-              Refresh metadata
-            </Button>
-          </CardFooter>
-        </Card>
-      )}
       <AlertDialog open={confirm} onOpenChange={setConfirm}>
         <AlertDialogContent>
           <AlertDialogHeader>
@@ -410,7 +378,7 @@ function ConnectionForm({
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </div>
+    </>
   )
 }
 
@@ -418,18 +386,21 @@ function TempoIntegration({ viewer }: { viewer: Viewer }) {
   const [token, setToken] = useState("")
   const client = useQueryClient()
   const request = useMutation({
-    mutationFn: (action: "test" | "save" | "remove") => {
+    mutationFn: (action: "test" | "save" | "disconnect") => {
       switch (action) {
         case "test":
           return api<void>("/settings/tempo/test", "POST", { token })
         case "save":
           return api<void>("/settings/tempo", "PUT", { token })
-        case "remove":
+        case "disconnect":
           return api<void>("/settings/tempo", "DELETE")
       }
     },
     onSuccess: (_, action) => {
-      if (action === "test") return
+      if (action === "test") {
+        toast.success("Tempo connection verified")
+        return
+      }
       const tempoConfigured = action === "save"
       client.setQueryData<Viewer>(
         viewerQuery.queryKey,
@@ -440,6 +411,9 @@ function TempoIntegration({ viewer }: { viewer: Viewer }) {
         (old) => old && { ...old, tempoConfigured }
       )
       setToken("")
+      toast.success(
+        tempoConfigured ? "Tempo token saved" : "Tempo disconnected"
+      )
     },
   })
   const busy = request.isPending
@@ -448,10 +422,23 @@ function TempoIntegration({ viewer }: { viewer: Viewer }) {
       <CardHeader>
         <CardTitle>Tempo integration</CardTitle>
         <CardDescription>
-          Connect Tempo to import and classify your work logs.
+          Your connection is stored encrypted and used for Tempo work log sync
+          from this account.
         </CardDescription>
       </CardHeader>
-      <CardContent className="flex flex-col gap-3">
+      <CardContent className="flex flex-col gap-4">
+        {request.isError && (
+          <Failure error={request.error} title="Connection request failed" />
+        )}
+        {viewer.tempoConfigured && (
+          <Alert>
+            <CheckCircle2 />
+            <AlertTitle>Connected</AlertTitle>
+            <AlertDescription>
+              Tempo API token is configured for this account.
+            </AlertDescription>
+          </Alert>
+        )}
         <form
           id="tempo-settings"
           onSubmit={(event) => {
@@ -471,35 +458,14 @@ function TempoIntegration({ viewer }: { viewer: Viewer }) {
                 disabled={busy}
                 placeholder={
                   viewer.tempoConfigured
-                    ? "Token saved"
+                    ? "Leave blank to keep your saved token"
                     : "Enter a Tempo API token"
                 }
                 onChange={(event) => setToken(event.target.value)}
               />
-              <FieldDescription>
-                The token is encrypted when saved.
-              </FieldDescription>
             </Field>
           </FieldGroup>
         </form>
-        {request.isError && (
-          <Failure
-            error={request.error}
-            title="Couldn’t update Tempo integration"
-          />
-        )}
-        {request.isSuccess && (
-          <Alert role="status">
-            <CheckCircle2 />
-            <AlertDescription>
-              {request.variables === "test"
-                ? "Tempo connection verified"
-                : request.variables === "save"
-                  ? "Tempo token saved"
-                  : "Tempo token removed"}
-            </AlertDescription>
-          </Alert>
-        )}
         {!viewer.jiraConfigured && (
           <Alert>
             <AlertDescription>
@@ -509,6 +475,16 @@ function TempoIntegration({ viewer }: { viewer: Viewer }) {
         )}
       </CardContent>
       <CardFooter className="flex-wrap gap-2">
+        <Button
+          type="submit"
+          form="tempo-settings"
+          disabled={busy || !token.trim()}
+        >
+          {busy && request.variables === "save" && (
+            <Spinner data-icon="inline-start" />
+          )}{" "}
+          Save token
+        </Button>
         <Button
           type="button"
           variant="outline"
@@ -524,28 +500,31 @@ function TempoIntegration({ viewer }: { viewer: Viewer }) {
           )}{" "}
           Test connection
         </Button>
-        <Button
-          type="submit"
-          form="tempo-settings"
-          disabled={busy || !token.trim()}
-        >
-          {busy && request.variables === "save" && (
-            <Spinner data-icon="inline-start" />
-          )}{" "}
-          Save
-        </Button>
         {viewer.tempoConfigured && (
-          <Button
-            type="button"
-            variant="destructive"
-            disabled={busy}
-            onClick={() => request.mutate("remove")}
-          >
-            {busy && request.variables === "remove" && (
-              <Spinner data-icon="inline-start" />
-            )}{" "}
-            Remove
-          </Button>
+          <AlertDialog>
+            <AlertDialogTrigger asChild>
+              <Button type="button" variant="outline" disabled={busy}>
+                {busy && request.variables === "disconnect" && (
+                  <Spinner data-icon="inline-start" />
+                )}
+                Disconnect
+              </Button>
+            </AlertDialogTrigger>
+            <AlertDialogContent>
+              <AlertDialogHeader>
+                <AlertDialogTitle>Disconnect Tempo?</AlertDialogTitle>
+                <AlertDialogDescription>
+                  This removes the saved Tempo token for your local account.
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel>Cancel</AlertDialogCancel>
+                <AlertDialogAction onClick={() => request.mutate("disconnect")}>
+                  Disconnect
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
         )}
       </CardFooter>
     </Card>
@@ -702,7 +681,7 @@ function TemplateSettings({ configured }: { configured: boolean }) {
     ]),
   ]
   return (
-    <Card className="max-w-3xl">
+    <Card className="max-w-5xl">
       <CardHeader>
         <CardTitle>Field templates</CardTitle>
         <CardDescription>
@@ -719,6 +698,7 @@ function TemplateSettings({ configured }: { configured: boolean }) {
         )}
         {templates.data && (!configured || fields.data) && (
           <TemplateEditor
+            layout="split"
             templates={templates.data}
             fields={fields.data ?? stored.map((id) => ({ id, name: id }))}
             issueTypes={meta.data?.issueTypes.map((type) => type.name) ?? []}
@@ -728,63 +708,38 @@ function TemplateSettings({ configured }: { configured: boolean }) {
     </Card>
   )
 }
-function Appearance() {
-  const { theme, setTheme } = useTheme()
+function DeveloperSettings() {
   const { enabled, setEnabled } = useRequestSpans()
   return (
-    <div className="flex max-w-xl flex-col gap-4">
-      <Card>
-        <CardHeader>
-          <CardTitle>Appearance</CardTitle>
-          <CardDescription>
-            Choose the color theme for this browser.
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <ToggleGroup
-            type="single"
-            variant="outline"
-            spacing={0}
-            value={theme ?? "system"}
-            aria-label="Theme"
-            onValueChange={(value) => value && setTheme(value)}
-          >
-            <ToggleGroupItem value="light">Light</ToggleGroupItem>
-            <ToggleGroupItem value="dark">Dark</ToggleGroupItem>
-            <ToggleGroupItem value="system">System</ToggleGroupItem>
-          </ToggleGroup>
-        </CardContent>
-      </Card>
-      <Card>
-        <CardHeader>
-          <CardTitle>Request spans</CardTitle>
-          <CardDescription>
-            Inspect API, Jira Cloud, cache, and browser timings for the current
-            page.
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <FieldGroup>
-            <Field orientation="horizontal">
-              <FieldContent>
-                <FieldLabel htmlFor="request-spans-toggle">
-                  Enable request tracing
-                </FieldLabel>
-                <FieldDescription>
-                  Shows a timing button in the top bar for this browser and
-                  clears spans automatically when you move to another page.
-                </FieldDescription>
-              </FieldContent>
-              <Switch
-                id="request-spans-toggle"
-                checked={enabled}
-                onCheckedChange={setEnabled}
-              />
-            </Field>
-          </FieldGroup>
-        </CardContent>
-      </Card>
-    </div>
+    <Card className="max-w-xl">
+      <CardHeader>
+        <CardTitle>Request spans</CardTitle>
+        <CardDescription>
+          Inspect API, Jira Cloud, cache, and browser timings for the current
+          page.
+        </CardDescription>
+      </CardHeader>
+      <CardContent>
+        <FieldGroup>
+          <Field orientation="horizontal">
+            <FieldContent>
+              <FieldLabel htmlFor="request-spans-toggle">
+                Enable request tracing
+              </FieldLabel>
+              <FieldDescription>
+                Shows a timing button in the top bar for this browser and clears
+                spans automatically when you move to another page.
+              </FieldDescription>
+            </FieldContent>
+            <Switch
+              id="request-spans-toggle"
+              checked={enabled}
+              onCheckedChange={setEnabled}
+            />
+          </Field>
+        </FieldGroup>
+      </CardContent>
+    </Card>
   )
 }
 function Account({ viewer }: { viewer: Viewer }) {

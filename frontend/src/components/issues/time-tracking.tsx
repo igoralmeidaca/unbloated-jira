@@ -311,12 +311,18 @@ function TimeTrackingSettings({
 
 export function TimeTracking({
   detail,
+  collapsed,
+  collapseDisabled,
+  onToggleCollapse,
   pinned = true,
   pinDisabled = false,
   onTogglePin,
   className,
 }: {
   detail: IssueDetail
+  collapsed: boolean
+  collapseDisabled: boolean
+  onToggleCollapse: () => void
   pinned?: boolean
   pinDisabled?: boolean
   onTogglePin?: () => void
@@ -376,7 +382,22 @@ export function TimeTracking({
           id="issue-time-tracking-heading"
           className="min-w-0 text-sm font-semibold"
         >
-          Time tracking
+          <Button
+            type="button"
+            variant="ghost"
+            size="xs"
+            className="-ml-2 font-semibold"
+            aria-expanded={!collapsed}
+            aria-controls="issue-time-tracking-body"
+            disabled={collapseDisabled}
+            onClick={onToggleCollapse}
+          >
+            Time tracking
+            <ChevronDown
+              data-icon="inline-end"
+              className={cn("transition-transform", collapsed && "-rotate-90")}
+            />
+          </Button>
         </h2>
         <div className="flex items-center gap-0.5">
           {onTogglePin && (
@@ -450,7 +471,11 @@ export function TimeTracking({
           </Sheet>
         </div>
       </header>
-      <div className="flex flex-col gap-4 rounded-xl border bg-card p-4">
+      <div
+        id="issue-time-tracking-body"
+        hidden={collapsed}
+        className="flex flex-col gap-4 rounded-xl border bg-card p-4"
+      >
         <TimeDonut
           ratio={ratio}
           over={over}

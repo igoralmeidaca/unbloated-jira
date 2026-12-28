@@ -26,25 +26,35 @@ type PinnedDetailCardsUpdate struct {
 	Properties   *bool `json:"properties"`
 	TimeTracking *bool `json:"timeTracking"`
 }
+type CollapsedDetailCards struct {
+	Properties   bool `json:"properties"`
+	TimeTracking bool `json:"timeTracking"`
+}
+type CollapsedDetailCardsUpdate struct {
+	Properties   *bool `json:"properties"`
+	TimeTracking *bool `json:"timeTracking"`
+}
 type Preferences struct {
-	Columns            TableColumns           `json:"columns"`
-	PinnedBoards       []string               `json:"pinnedBoards"`
-	BoardViews         map[string]string      `json:"boardViews"`
-	IssueTemplates     map[string]string      `json:"issueTemplates"`
-	TimeTracking       TimeTrackingPreference `json:"timeTracking"`
-	GroupWorkLogsByDay bool                   `json:"groupWorkLogsByDay"`
-	GroupByStatus      bool                   `json:"groupByStatus"`
-	PinnedDetailCards  PinnedDetailCards      `json:"pinnedDetailCards"`
+	Columns              TableColumns           `json:"columns"`
+	PinnedBoards         []string               `json:"pinnedBoards"`
+	BoardViews           map[string]string      `json:"boardViews"`
+	IssueTemplates       map[string]string      `json:"issueTemplates"`
+	TimeTracking         TimeTrackingPreference `json:"timeTracking"`
+	GroupWorkLogsByDay   bool                   `json:"groupWorkLogsByDay"`
+	GroupByStatus        bool                   `json:"groupByStatus"`
+	CollapsedDetailCards CollapsedDetailCards   `json:"collapsedDetailCards"`
+	PinnedDetailCards    PinnedDetailCards      `json:"pinnedDetailCards"`
 }
 type PreferenceUpdate struct {
-	Columns            *TableColumns            `json:"columns"`
-	PinnedBoards       *[]string                `json:"pinnedBoards"`
-	BoardViews         map[string]string        `json:"boardViews"`
-	IssueTemplates     map[string]string        `json:"issueTemplates"`
-	TimeTracking       *TimeTrackingPreference  `json:"timeTracking"`
-	GroupWorkLogsByDay *bool                    `json:"groupWorkLogsByDay"`
-	GroupByStatus      *bool                    `json:"groupByStatus"`
-	PinnedDetailCards  *PinnedDetailCardsUpdate `json:"pinnedDetailCards"`
+	Columns              *TableColumns               `json:"columns"`
+	PinnedBoards         *[]string                   `json:"pinnedBoards"`
+	BoardViews           map[string]string           `json:"boardViews"`
+	IssueTemplates       map[string]string           `json:"issueTemplates"`
+	TimeTracking         *TimeTrackingPreference     `json:"timeTracking"`
+	GroupWorkLogsByDay   *bool                       `json:"groupWorkLogsByDay"`
+	GroupByStatus        *bool                       `json:"groupByStatus"`
+	CollapsedDetailCards *CollapsedDetailCardsUpdate `json:"collapsedDetailCards"`
+	PinnedDetailCards    *PinnedDetailCardsUpdate    `json:"pinnedDetailCards"`
 }
 
 const readPreferences = "SELECT preferences FROM user_preferences WHERE user_id=?"
@@ -137,6 +147,14 @@ func (s *SQLite) SavePreferences(ctx context.Context, user string, update Prefer
 			}
 			if update.PinnedDetailCards.TimeTracking != nil {
 				prefs.PinnedDetailCards.TimeTracking = *update.PinnedDetailCards.TimeTracking
+			}
+		}
+		if update.CollapsedDetailCards != nil {
+			if update.CollapsedDetailCards.Properties != nil {
+				prefs.CollapsedDetailCards.Properties = *update.CollapsedDetailCards.Properties
+			}
+			if update.CollapsedDetailCards.TimeTracking != nil {
+				prefs.CollapsedDetailCards.TimeTracking = *update.CollapsedDetailCards.TimeTracking
 			}
 		}
 		raw, err := json.Marshal(prefs)

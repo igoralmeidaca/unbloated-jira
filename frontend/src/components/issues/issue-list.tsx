@@ -97,10 +97,10 @@ export function StatusMenu({
             variant={compact ? "property" : "ghost"}
             className={
               compact
-                ? "w-full min-w-0 justify-between px-1"
+                ? "h-auto min-h-8 w-full min-w-0 justify-between px-2.5 py-1.5"
                 : "max-w-full min-w-0"
             }
-            size="sm"
+            size={compact ? "default" : "sm"}
             disabled={change.isPending}
             aria-label={`Change status for ${issue.key}`}
           >

@@ -193,6 +193,9 @@ func TestPreferencesMigrateAndRemainUserScoped(t *testing.T) {
 	if err != nil || len(legacy.PinnedBoards) != 0 || legacy.Columns.Widths == nil || !legacy.GroupWorkLogsByDay {
 		t.Fatalf("legacy preferences: %+v %v", legacy, err)
 	}
+	if legacy.CollapsedDetailCards.Properties || legacy.CollapsedDetailCards.TimeTracking {
+		t.Fatalf("legacy detail cards should default to expanded: %+v", legacy.CollapsedDetailCards)
+	}
 	pins := []string{"7"}
 	disabled := false
 	first, err := db.SavePreferences(ctx, "alice", PreferenceUpdate{
@@ -215,6 +218,38 @@ func TestPreferencesMigrateAndRemainUserScoped(t *testing.T) {
 	}
 	if _, err := db.SavePreferences(ctx, "alice", PreferenceUpdate{BoardViews: map[string]string{"7": "calendar"}}); !errors.Is(err, ErrInvalid) {
 		t.Fatalf("accepted invalid board view: %v", err)
+	}
+}
+
+func TestCollapsedDetailCardPreferences(t *testing.T) {
+	db, ctx := testStore(t)
+	collapsed, expanded := true, false
+	prefs, err := db.SavePreferences(ctx, "alice", PreferenceUpdate{
+		CollapsedDetailCards: &CollapsedDetailCardsUpdate{Properties: &collapsed},
+	})
+	if err != nil || !prefs.CollapsedDetailCards.Properties || prefs.CollapsedDetailCards.TimeTracking {
+		t.Fatalf("collapse Properties independently: %+v %v", prefs, err)
+	}
+	prefs, err = db.SavePreferences(ctx, "alice", PreferenceUpdate{
+		CollapsedDetailCards: &CollapsedDetailCardsUpdate{TimeTracking: &collapsed},
+	})
+	if err != nil || !prefs.CollapsedDetailCards.Properties || !prefs.CollapsedDetailCards.TimeTracking {
+		t.Fatalf("collapse Time tracking independently: %+v %v", prefs, err)
+	}
+	_, err = db.SavePreferences(ctx, "alice", PreferenceUpdate{
+		CollapsedDetailCards: &CollapsedDetailCardsUpdate{Properties: &expanded},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	prefs, err = db.Preferences(ctx, "alice")
+	if err != nil || prefs.CollapsedDetailCards.Properties || !prefs.CollapsedDetailCards.TimeTracking ||
+		!prefs.PinnedDetailCards.Properties || !prefs.PinnedDetailCards.TimeTracking {
+		t.Fatalf("persist expanded Properties and leave pinning independent: %+v %v", prefs, err)
+	}
+	other, err := db.Preferences(ctx, "bob")
+	if err != nil || other.CollapsedDetailCards.Properties || other.CollapsedDetailCards.TimeTracking {
+		t.Fatalf("collapsed state leaked across users: %+v %v", other, err)
 	}
 }
 

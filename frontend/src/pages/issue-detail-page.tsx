@@ -130,11 +130,15 @@ function IssueContent({
   const update = useIssueUpdate(issue.key)
   const { preferences, save: savePreferences } = usePreferences()
   const fields = issue.fields
-  const pinDisabled = !preferences.isSuccess || savePreferences.isPending
+  const detailPreferenceDisabled = !preferences.isSuccess || savePreferences.isPending
   const pinnedProperties =
     preferences.data?.pinnedDetailCards?.properties ?? true
   const pinnedTimeTracking =
     preferences.data?.pinnedDetailCards?.timeTracking ?? true
+  const collapsedProperties =
+    preferences.data?.collapsedDetailCards?.properties ?? false
+  const collapsedTimeTracking =
+    preferences.data?.collapsedDetailCards?.timeTracking ?? false
   const bothPinned = pinnedProperties && pinnedTimeTracking
   const singlePinned = pinnedProperties !== pinnedTimeTracking
   async function copyKey() {
@@ -411,9 +415,16 @@ function IssueContent({
         )}
       >
         <Properties
+          collapsed={collapsedProperties}
+          collapseDisabled={detailPreferenceDisabled}
+          onToggleCollapse={() =>
+            savePreferences.mutate({
+              collapsedDetailCards: { properties: !collapsedProperties },
+            })
+          }
           detail={detail}
           pinned={pinnedProperties}
-          pinDisabled={pinDisabled}
+          pinDisabled={detailPreferenceDisabled}
           className={
             pinnedProperties && !pinnedTimeTracking
               ? "z-10 lg:sticky lg:top-4"
@@ -426,9 +437,16 @@ function IssueContent({
           }
         />
         <TimeTracking
+          collapsed={collapsedTimeTracking}
+          collapseDisabled={detailPreferenceDisabled}
+          onToggleCollapse={() =>
+            savePreferences.mutate({
+              collapsedDetailCards: { timeTracking: !collapsedTimeTracking },
+            })
+          }
           detail={detail}
           pinned={pinnedTimeTracking}
-          pinDisabled={pinDisabled}
+          pinDisabled={detailPreferenceDisabled}
           className={
             !pinnedProperties && pinnedTimeTracking
               ? "lg:sticky lg:top-4"

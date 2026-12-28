@@ -390,9 +390,6 @@ export function CommentEditor({
               }}
             />
           </div>
-          <FieldDescription id={descriptionId}>
-            Drop files here or paste an image. Use ⌘/Ctrl+Enter to submit.
-          </FieldDescription>
         </Field>
         {uploadError && (
           <Alert variant="destructive">
@@ -401,40 +398,51 @@ export function CommentEditor({
             </AlertDescription>
           </Alert>
         )}
-        <Field orientation="horizontal" className="flex-wrap gap-2">
-          <Button
-            type="submit"
-            size="sm"
-            disabled={!canSubmit || saving || uploadingFiles}
+        <Field
+          orientation="horizontal"
+          className="flex-wrap items-center justify-between gap-2"
+        >
+          <FieldDescription
+            id={descriptionId}
+            className="min-w-0 flex-[1_1_16rem]"
           >
-            {saving && <Spinner data-icon="inline-start" />}
-            {action}
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            variant="ghost"
-            disabled={saving || uploadingFiles}
-            onClick={() => fileInput.current?.click()}
-          >
-            {uploadingFiles ? (
-              <Spinner data-icon="inline-start" />
-            ) : (
-              <Paperclip data-icon="inline-start" />
-            )}
-            {uploadingFiles ? "Uploading…" : "Attach file"}
-          </Button>
-          {onCancel && (
+            Drop files here or paste an image. Use ⌘/Ctrl+Enter to submit.
+          </FieldDescription>
+          <div className="ml-auto flex flex-wrap items-center gap-2">
             <Button
               type="button"
               size="sm"
-              variant="outline"
+              variant="ghost"
               disabled={saving || uploadingFiles}
-              onClick={onCancel}
+              onClick={() => fileInput.current?.click()}
             >
-              Cancel
+              {uploadingFiles ? (
+                <Spinner data-icon="inline-start" />
+              ) : (
+                <Paperclip data-icon="inline-start" />
+              )}
+              {uploadingFiles ? "Uploading…" : "Attach file"}
             </Button>
-          )}
+            {onCancel && (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={saving || uploadingFiles}
+                onClick={onCancel}
+              >
+                Cancel
+              </Button>
+            )}
+            <Button
+              type="submit"
+              size="sm"
+              disabled={!canSubmit || saving || uploadingFiles}
+            >
+              {saving && <Spinner data-icon="inline-start" />}
+              {action}
+            </Button>
+          </div>
         </Field>
       </FieldGroup>
     </form>

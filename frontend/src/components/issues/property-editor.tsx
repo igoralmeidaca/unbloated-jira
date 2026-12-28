@@ -151,8 +151,7 @@ export function PropertyEditor({
       {meta ? (
         <Button
           variant="property"
-          size="sm"
-          className="h-auto min-h-7 min-w-0 justify-between px-1 py-1 text-left"
+          className="h-auto min-h-8 min-w-0 justify-between px-2.5 py-1.5 text-left"
           onClick={() => setEditing(true)}
           aria-label={`Edit ${name}`}
         >
@@ -231,7 +230,6 @@ function Editor({
     !settable ||
     (!select && !user && !rich && !labels && !primitive && !reference) ||
     cascading
-  const [rawMode, setRawMode] = useState(useJSON)
   const [raw, setRaw] = useState(JSON.stringify(value ?? null, null, 2))
   const [input, setInput] = useState(() =>
     rich
@@ -269,7 +267,7 @@ function Editor({
     setError("")
     let next: unknown
     try {
-      if (rawMode) next = JSON.parse(raw)
+      if (useJSON) next = JSON.parse(raw)
       else if (rich) {
         update.mutate({ markdown: { [field]: input } }, { onSuccess: close })
         return
@@ -353,7 +351,7 @@ function Editor({
             }}
           />
         )}
-        {rawMode ? (
+        {useJSON ? (
           <Field data-invalid={invalid || undefined}>
             <FieldLabel htmlFor={id}>{meta.name} JSON</FieldLabel>
             <Textarea
@@ -545,23 +543,13 @@ function Editor({
             {error}
           </FieldDescription>
         )}
-        <div className="flex flex-wrap gap-2">
-          <Button type="submit" size="sm" disabled={update.isPending}>
-            {update.isPending && <Spinner data-icon="inline-start" />}Save
-          </Button>
+        <div className="flex flex-wrap justify-end gap-2">
           <Button type="button" variant="ghost" size="sm" onClick={close}>
             Cancel
           </Button>
-          {!useJSON && (
-            <Button
-              type="button"
-              size="sm"
-              variant="ghost"
-              onClick={() => setRawMode((mode) => !mode)}
-            >
-              {rawMode ? "Use field editor" : "Edit JSON"}
-            </Button>
-          )}
+          <Button type="submit" size="sm" disabled={update.isPending}>
+            {update.isPending && <Spinner data-icon="inline-start" />}Save
+          </Button>
         </div>
       </FieldGroup>
     </form>
