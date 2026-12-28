@@ -37,7 +37,7 @@ import type {
   JiraUser,
   Node,
 } from "@/lib/types"
-import { relativeTime } from "@/lib/utils"
+import { cn, relativeTime } from "@/lib/utils"
 import { ADF } from "./adf"
 
 import { CommentEditor } from "./comment-editor"
@@ -460,24 +460,23 @@ export function ActivityPanel({ issueKey }: { issueKey: string }) {
     <div className="flex flex-col gap-4">
       {!data.values.length && <Nothing title="No field changes yet" />}
       {!!data.values.length && (
-        <ol className="isolate flex flex-col gap-4">
+        <ol className="flex flex-col gap-4">
           {data.values.map((entry, index) => (
             <li
               key={entry.id}
-              className="relative flex items-start gap-3 text-xs"
+              className="relative flex items-start gap-3 text-xs only:min-h-11"
             >
-              {index < data.values.length - 1 && (
+              {(index < data.values.length - 1 || data.values.length === 1) && (
                 <span
                   aria-hidden
-                  className="activity-beam pointer-events-none absolute top-3 -bottom-7 left-3 -z-10 w-0.5 -translate-x-1/2 bg-border"
-                  style={{ animationDelay: `${(index % 8) * 400}ms` }}
+                  className={cn(
+                    "activity-beam pointer-events-none absolute top-6 left-3 w-1 -translate-x-1/2 rounded-full bg-border",
+                    data.values.length === 1 ? "bottom-0" : "-bottom-4"
+                  )}
+                  style={{ animationDelay: `${(index % 12) * 200}ms` }}
                 />
               )}
-              <UserAvatar
-                user={entry.author}
-                size="sm"
-                className="relative bg-card ring-4 ring-card"
-              />
+              <UserAvatar user={entry.author} size="sm" className="bg-card" />
               <div className="min-w-0 flex-1 pt-1.5 leading-relaxed wrap-break-word text-muted-foreground">
                 <strong className="font-medium text-foreground">
                   {entry.author?.displayName ?? "Jira user"}

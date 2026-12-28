@@ -271,10 +271,10 @@
         var(--success),
         var(--info)
       );
-      background-position: center -2rem;
+      background-position: center -1rem;
       background-repeat: no-repeat;
-      background-size: 100% 2rem;
-      animation: activity-beam-travel 3.2s linear infinite;
+      background-size: 100% 1rem;
+      animation: activity-beam-travel 2.4s linear infinite;
     }
   }
 
@@ -320,13 +320,13 @@
 }
 
 @keyframes activity-beam-travel {
-  /* Travel for 1.2s, then leave the track idle until the next pass. */
+  /* Travel for 2s, then pause briefly before the next pass. */
   0% {
-    background-position: center -2rem;
+    background-position: center -1rem;
   }
-  37.5%,
+  83.333%,
   100% {
-    background-position: center calc(100% + 2rem);
+    background-position: center calc(100% + 1rem);
   }
 }
 
