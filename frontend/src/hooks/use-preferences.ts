@@ -14,10 +14,12 @@ export interface TimeTrackingPreference {
 }
 export interface PinnedDetailCards {
   properties: boolean
+  mergeRequests: boolean
   timeTracking: boolean
 }
 export interface CollapsedDetailCards {
   properties: boolean
+  mergeRequests: boolean
   timeTracking: boolean
 }
 export interface Preferences {

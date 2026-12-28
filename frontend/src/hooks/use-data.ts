@@ -9,6 +9,8 @@ import { api, APIError, issuePath } from "@/lib/api"
 import type {
   Filter,
   Filters,
+  GitLabMergeRequestsResponse,
+  GitLabSettings,
   Issue,
   IssueDetail,
   IssuePage,
@@ -60,6 +62,22 @@ export const searchQuery = (jql: string, nextPageToken?: string) =>
         signal
       ),
     placeholderData: keepPreviousData,
+  })
+export const gitlabSettingsQuery = queryOptions({
+  queryKey: ["settings", "gitlab"],
+  queryFn: ({ signal }) =>
+    api<GitLabSettings>("/settings/gitlab", "GET", undefined, signal),
+})
+export const gitlabMergeRequestsQuery = (key: string) =>
+  queryOptions({
+    queryKey: ["gitlab", "merge-requests", key],
+    queryFn: ({ signal }) =>
+      api<GitLabMergeRequestsResponse>(
+        `/gitlab/issues/${encodeURIComponent(key)}/merge-requests`,
+        "GET",
+        undefined,
+        signal
+      ),
   })
 export const transitionQuery = (key: string) =>
   queryOptions({

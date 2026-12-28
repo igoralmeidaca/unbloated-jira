@@ -2,12 +2,20 @@ package jira
 
 import "encoding/json"
 
+type GitLabCredentials struct {
+	BaseURL  string   `json:"baseUrl"`
+	Token    string   `json:"token"`
+	Groups   []string `json:"groups,omitempty"`
+	AutoFind bool     `json:"autoFind,omitempty"`
+}
+
 type Credentials struct {
-	TempoToken string  `json:"tempoToken,omitempty"`
-	SiteURL    string  `json:"siteUrl"`
-	Email      string  `json:"email"`
-	Token      string  `json:"token"`
-	Profile    Profile `json:"profile,omitempty"`
+	TempoToken string             `json:"tempoToken,omitempty"`
+	GitLab     *GitLabCredentials `json:"gitlab,omitempty"`
+	SiteURL    string             `json:"siteUrl"`
+	Email      string             `json:"email"`
+	Token      string             `json:"token"`
+	Profile    Profile            `json:"profile,omitempty"`
 }
 type Profile struct {
 	AccountID   string            `json:"accountId"`

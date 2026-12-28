@@ -156,7 +156,11 @@ function SyncForm({
         <Info />
         <AlertDescription>
           Connect Jira and Tempo in{" "}
-          <Link to="/settings?tab=jira" className="underline" onClick={onSaved}>
+          <Link
+            to="/settings?tab=connections"
+            className="underline"
+            onClick={onSaved}
+          >
             Settings
           </Link>{" "}
           to sync work logs.

@@ -22,8 +22,37 @@ export interface Viewer {
   name: string
   jiraConfigured: boolean
   tempoConfigured: boolean
+  gitlabConfigured: boolean
+  gitlabAutoFind: boolean
   jiraSiteUrl?: string
   jiraProfile?: JiraUser
+}
+export interface GitLabSettings {
+  configured: boolean
+  baseUrl: string
+  groups: string[]
+  autoFind: boolean
+}
+export interface GitLabMergeRequest {
+  id: number
+  iid: number
+  projectId: number
+  projectName: string
+  title: string
+  state: "open" | "merged" | "closed"
+  draft: boolean
+  webUrl: string
+  updatedAt: string
+}
+export interface GitLabGroupError {
+  group: string
+  message: string
+}
+export interface GitLabMergeRequestsResponse {
+  issueKey: string
+  searchTerm: string
+  mergeRequests: GitLabMergeRequest[]
+  errors: GitLabGroupError[]
 }
 export interface Status extends Named {
   statusCategory?: { key: string; name: string }

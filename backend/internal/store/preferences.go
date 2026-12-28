@@ -19,20 +19,24 @@ type TimeTrackingPreference struct {
 	SpentField    string `json:"spentField"`
 }
 type PinnedDetailCards struct {
-	Properties   bool `json:"properties"`
-	TimeTracking bool `json:"timeTracking"`
+	Properties    bool `json:"properties"`
+	MergeRequests bool `json:"mergeRequests"`
+	TimeTracking  bool `json:"timeTracking"`
 }
 type PinnedDetailCardsUpdate struct {
-	Properties   *bool `json:"properties"`
-	TimeTracking *bool `json:"timeTracking"`
+	Properties    *bool `json:"properties"`
+	MergeRequests *bool `json:"mergeRequests"`
+	TimeTracking  *bool `json:"timeTracking"`
 }
 type CollapsedDetailCards struct {
-	Properties   bool `json:"properties"`
-	TimeTracking bool `json:"timeTracking"`
+	Properties    bool `json:"properties"`
+	MergeRequests bool `json:"mergeRequests"`
+	TimeTracking  bool `json:"timeTracking"`
 }
 type CollapsedDetailCardsUpdate struct {
-	Properties   *bool `json:"properties"`
-	TimeTracking *bool `json:"timeTracking"`
+	Properties    *bool `json:"properties"`
+	MergeRequests *bool `json:"mergeRequests"`
+	TimeTracking  *bool `json:"timeTracking"`
 }
 type Preferences struct {
 	Columns              TableColumns           `json:"columns"`
@@ -68,7 +72,7 @@ func scanPreferences(row *sql.Row) (Preferences, error) {
 		TimeTracking:       TimeTrackingPreference{EstimateField: "timeoriginalestimate", SpentField: "timespent"},
 		GroupByStatus:      true,
 		GroupWorkLogsByDay: true,
-		PinnedDetailCards:  PinnedDetailCards{Properties: true, TimeTracking: true},
+		PinnedDetailCards:  PinnedDetailCards{Properties: true, MergeRequests: true, TimeTracking: true},
 	}
 	var raw []byte
 	err := row.Scan(&raw)
@@ -145,6 +149,9 @@ func (s *SQLite) SavePreferences(ctx context.Context, user string, update Prefer
 			if update.PinnedDetailCards.Properties != nil {
 				prefs.PinnedDetailCards.Properties = *update.PinnedDetailCards.Properties
 			}
+			if update.PinnedDetailCards.MergeRequests != nil {
+				prefs.PinnedDetailCards.MergeRequests = *update.PinnedDetailCards.MergeRequests
+			}
 			if update.PinnedDetailCards.TimeTracking != nil {
 				prefs.PinnedDetailCards.TimeTracking = *update.PinnedDetailCards.TimeTracking
 			}
@@ -152,6 +159,9 @@ func (s *SQLite) SavePreferences(ctx context.Context, user string, update Prefer
 		if update.CollapsedDetailCards != nil {
 			if update.CollapsedDetailCards.Properties != nil {
 				prefs.CollapsedDetailCards.Properties = *update.CollapsedDetailCards.Properties
+			}
+			if update.CollapsedDetailCards.MergeRequests != nil {
+				prefs.CollapsedDetailCards.MergeRequests = *update.CollapsedDetailCards.MergeRequests
 			}
 			if update.CollapsedDetailCards.TimeTracking != nil {
 				prefs.CollapsedDetailCards.TimeTracking = *update.CollapsedDetailCards.TimeTracking

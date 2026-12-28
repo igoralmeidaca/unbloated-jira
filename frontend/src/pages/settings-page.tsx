@@ -13,6 +13,7 @@ import { toast } from "sonner"
 import { Failure, Heading, LoadingRows } from "@/components/common"
 import { FilterList } from "@/components/filter-manager"
 import { TemplateEditor } from "@/components/issues/templates"
+import { GitLabGroupsInput } from "@/components/settings/gitlab-groups-input"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import {
   AlertDialog,
@@ -48,16 +49,17 @@ import { Switch } from "@/components/ui/switch"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import {
   filtersQuery,
+  gitlabSettingsQuery,
   metaQuery,
   templatesQuery,
   viewerQuery,
 } from "@/hooks/use-data"
 import { api } from "@/lib/api"
 import { useRequestSpans } from "@/lib/trace"
-import type { FieldDef, JiraUser, Viewer } from "@/lib/types"
+import type { FieldDef, GitLabSettings, JiraUser, Viewer } from "@/lib/types"
 
 const tabs = [
-  ["jira", "Jira connection"],
+  ["connections", "Connections"],
   ["templates", "Field templates"],
   ["filters", "Saved filters"],
   ["developer", "Developer"],
@@ -67,8 +69,9 @@ const tabs = [
 export function SettingsPage() {
   usePageTitle("Settings")
   const [params, setParams] = useSearchParams()
-  const selected = params.get("tab")
-  const tab = tabs.find(([key]) => key === selected)?.[0] ?? "jira"
+  const rawTab = params.get("tab")
+  const selected = rawTab === "jira" ? "connections" : rawTab
+  const tab = tabs.find(([key]) => key === selected)?.[0] ?? "connections"
   const onboarding = params.get("onboarding") === "1"
   const viewer = useQuery(viewerQuery)
   if (!viewer.data) return <LoadingRows />
@@ -76,7 +79,7 @@ export function SettingsPage() {
     <>
       <Heading
         title="Settings"
-        description="Manage your Jira connection and workspace preferences."
+        description="Manage your connections and workspace preferences."
       />
       <Tabs
         value={tab}
@@ -90,7 +93,7 @@ export function SettingsPage() {
             </TabsTrigger>
           ))}
         </TabsList>
-        <TabsContent value="jira" className="flex flex-col gap-5">
+        <TabsContent value="connections" className="flex flex-col gap-5">
           {onboarding && (
             <Alert>
               <Link2 />
@@ -102,8 +105,11 @@ export function SettingsPage() {
             </Alert>
           )}
           <div className="grid items-start gap-5 lg:grid-cols-2">
-            <Connection onboarding={onboarding} />
-            <TempoIntegration viewer={viewer.data} />
+            <div className="flex flex-col gap-5">
+              <Connection onboarding={onboarding} />
+              <TempoIntegration viewer={viewer.data} />
+            </div>
+            <GitLabIntegration />
           </div>
         </TabsContent>
         <TabsContent value="templates">
@@ -515,6 +521,274 @@ function TempoIntegration({ viewer }: { viewer: Viewer }) {
                 <AlertDialogTitle>Disconnect Tempo?</AlertDialogTitle>
                 <AlertDialogDescription>
                   This removes the saved Tempo token for your local account.
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel>Cancel</AlertDialogCancel>
+                <AlertDialogAction onClick={() => request.mutate("disconnect")}>
+                  Disconnect
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
+        )}
+      </CardFooter>
+    </Card>
+  )
+}
+
+function GitLabIntegration() {
+  const query = useQuery(gitlabSettingsQuery)
+  if (query.isPending)
+    return (
+      <Card>
+        <CardHeader>
+          <CardTitle>GitLab integration</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <LoadingRows count={4} />
+        </CardContent>
+      </Card>
+    )
+  if (query.isError) return <Failure error={query.error} />
+  return (
+    <GitLabForm
+      key={`${query.data.configured}:${query.data.baseUrl}:${query.data.groups.join(",")}:${query.data.autoFind}`}
+      config={query.data}
+    />
+  )
+}
+
+function GitLabForm({ config }: { config: GitLabSettings }) {
+  const [baseUrl, setBaseUrl] = useState(config.baseUrl)
+  const [token, setToken] = useState("")
+  const [groups, setGroups] = useState<string[]>(config.groups)
+  const [autoFind, setAutoFind] = useState(config.autoFind)
+  const client = useQueryClient()
+
+  const request = useMutation({
+    mutationFn: async (
+      action: "save" | "test" | "disconnect"
+    ): Promise<
+      | { action: "save"; data: GitLabSettings }
+      | { action: "test"; data: { user: { username: string; name: string } } }
+      | { action: "disconnect" }
+    > => {
+      switch (action) {
+        case "save":
+          return {
+            action,
+            data: await api<GitLabSettings>("/settings/gitlab", "PUT", {
+              baseUrl,
+              token,
+              groups,
+              autoFind,
+            }),
+          }
+        case "test":
+          return {
+            action,
+            data: await api<{ user: { username: string; name: string } }>(
+              "/settings/gitlab/test",
+              "POST",
+              { baseUrl, token, groups, autoFind }
+            ),
+          }
+        case "disconnect":
+          await api<void>("/settings/gitlab", "DELETE")
+          return { action }
+      }
+    },
+    onSuccess: async (result) => {
+      if (result.action === "test") {
+        const label = result.data.user.name || result.data.user.username
+        toast.success(`Connected as ${label}`)
+        return
+      }
+      await client.cancelQueries({ queryKey: ["gitlab", "merge-requests"] })
+      client.removeQueries({ queryKey: ["gitlab", "merge-requests"] })
+      if (result.action === "save") {
+        const saved = result.data
+        setToken("")
+        client.setQueryData(gitlabSettingsQuery.queryKey, saved)
+        client.setQueryData<Viewer>(
+          viewerQuery.queryKey,
+          (old) =>
+            old && {
+              ...old,
+              gitlabConfigured: saved.configured,
+              gitlabAutoFind: saved.autoFind,
+            }
+        )
+        toast.success("GitLab settings saved")
+        return
+      }
+      client.setQueryData<GitLabSettings>(gitlabSettingsQuery.queryKey, {
+        configured: false,
+        baseUrl: "",
+        groups: [],
+        autoFind: false,
+      })
+      client.setQueryData<Viewer>(
+        viewerQuery.queryKey,
+        (old) =>
+          old && {
+            ...old,
+            gitlabConfigured: false,
+            gitlabAutoFind: false,
+          }
+      )
+      setToken("")
+      toast.success("GitLab disconnected")
+    },
+  })
+
+  const busy = request.isPending
+  const normalizedBaseUrl = baseUrl.trim().replace(/\/+$/, "")
+  const tokenRequired =
+    !config.configured || normalizedBaseUrl !== config.baseUrl
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>GitLab integration</CardTitle>
+        <CardDescription>
+          Your connection is stored encrypted and used to find merge requests
+          for Jira issues from this account.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-4">
+        {request.isError && (
+          <Failure error={request.error} title="Connection request failed" />
+        )}
+        {config.configured && (
+          <Alert>
+            <CheckCircle2 />
+            <AlertTitle>Connected</AlertTitle>
+            <AlertDescription>
+              {config.baseUrl}
+              {config.groups.length > 0
+                ? ` · ${config.groups.length} ${config.groups.length === 1 ? "group" : "groups"}`
+                : " · No groups configured"}
+            </AlertDescription>
+          </Alert>
+        )}
+        <form
+          id="gitlab-form"
+          onSubmit={(event) => {
+            event.preventDefault()
+            if (!busy) request.mutate("save")
+          }}
+        >
+          <FieldGroup>
+            <Field data-disabled={busy || undefined}>
+              <FieldLabel htmlFor="gitlab-base-url">GitLab base URL</FieldLabel>
+              <Input
+                id="gitlab-base-url"
+                type="url"
+                required
+                disabled={busy}
+                placeholder="https://gitlab.com"
+                value={baseUrl}
+                onChange={(event) => setBaseUrl(event.target.value)}
+              />
+            </Field>
+            <Field data-disabled={busy || undefined}>
+              <FieldLabel htmlFor="gitlab-token">GitLab API token</FieldLabel>
+              <Input
+                id="gitlab-token"
+                type="password"
+                autoComplete="new-password"
+                required={tokenRequired}
+                disabled={busy}
+                maxLength={8192}
+                placeholder={
+                  config.configured
+                    ? "Leave blank to keep your saved token"
+                    : "Enter a GitLab personal access token"
+                }
+                value={token}
+                onChange={(event) => setToken(event.target.value)}
+              />
+              <FieldDescription>
+                Create a personal access token with the{" "}
+                <code className="font-mono text-xs">read_api</code> scope.
+              </FieldDescription>
+            </Field>
+            <Field data-disabled={busy || undefined}>
+              <FieldLabel htmlFor="gitlab-groups">Groups to search</FieldLabel>
+              <GitLabGroupsInput
+                id="gitlab-groups"
+                groups={groups}
+                onChange={setGroups}
+                disabled={busy}
+              />
+              <FieldDescription>
+                Add top-level or nested GitLab group paths (subgroups are
+                included automatically). Press Enter or paste a comma-separated
+                list.
+              </FieldDescription>
+            </Field>
+            <Field orientation="horizontal" data-disabled={busy || undefined}>
+              <FieldContent>
+                <FieldLabel htmlFor="gitlab-auto-find">
+                  Automatically find merge requests
+                </FieldLabel>
+                <FieldDescription>
+                  Load merge requests automatically when you open an issue.
+                  Leave off to search on demand when you expand the card.
+                </FieldDescription>
+              </FieldContent>
+              <Switch
+                id="gitlab-auto-find"
+                checked={autoFind}
+                disabled={busy}
+                onCheckedChange={setAutoFind}
+              />
+            </Field>
+          </FieldGroup>
+        </form>
+      </CardContent>
+      <CardFooter className="flex-wrap gap-2">
+        <Button
+          type="submit"
+          form="gitlab-form"
+          disabled={busy || !normalizedBaseUrl || (tokenRequired && !token.trim())}
+        >
+          {busy && request.variables === "save" && (
+            <Spinner data-icon="inline-start" />
+          )}
+          Save settings
+        </Button>
+        <Button
+          type="button"
+          variant="outline"
+          disabled={
+            busy || !normalizedBaseUrl || (tokenRequired && !token.trim())
+          }
+          onClick={() => request.mutate("test")}
+        >
+          {busy && request.variables === "test" && (
+            <Spinner data-icon="inline-start" />
+          )}
+          Test connection
+        </Button>
+        {config.configured && (
+          <AlertDialog>
+            <AlertDialogTrigger asChild>
+              <Button type="button" variant="outline" disabled={busy}>
+                {busy && request.variables === "disconnect" && (
+                  <Spinner data-icon="inline-start" />
+                )}
+                Disconnect
+              </Button>
+            </AlertDialogTrigger>
+            <AlertDialogContent>
+              <AlertDialogHeader>
+                <AlertDialogTitle>Disconnect GitLab?</AlertDialogTitle>
+                <AlertDialogDescription>
+                  This removes your saved GitLab token and group settings for
+                  this local account.
                 </AlertDialogDescription>
               </AlertDialogHeader>
               <AlertDialogFooter>

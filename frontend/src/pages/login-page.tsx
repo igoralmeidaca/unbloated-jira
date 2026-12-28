@@ -34,9 +34,12 @@ export function LoginPage() {
       api<Viewer>(`/auth/${register ? "register" : "login"}`, "POST", data),
     onSuccess: (user) => {
       client.setQueryData(viewerQuery.queryKey, user)
-      navigate(user.jiraConfigured ? "/" : "/settings?tab=jira&onboarding=1", {
-        replace: true,
-      })
+      navigate(
+        user.jiraConfigured ? "/" : "/settings?tab=connections&onboarding=1",
+        {
+          replace: true,
+        }
+      )
     },
   })
   if (viewer.data) return <Navigate to="/" replace />

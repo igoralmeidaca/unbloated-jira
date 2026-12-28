@@ -13,6 +13,7 @@ import {
   CommentsPanel,
   LinkedItems,
 } from "@/components/issues/issue-panels"
+import { MergeRequests } from "@/components/issues/merge-requests"
 import { Properties } from "@/components/issues/templates"
 import { TimeTracking } from "@/components/issues/time-tracking"
 import { Badge } from "@/components/ui/badge"
@@ -66,7 +67,7 @@ export function IssueDetailPage() {
       rememberIssue(viewer.data.id, detail.data.issue)
   }, [detail.data, viewer.data])
   async function refresh() {
-    const [result] = await Promise.all([
+    const tasks: Promise<unknown>[] = [
       detail.refetch(),
       client.invalidateQueries({
         queryKey: ["jira"],
@@ -74,7 +75,17 @@ export function IssueDetailPage() {
           queryKey[2] === issueKey &&
           ["comments", "activity", "transitions"].includes(String(queryKey[1])),
       }),
-    ])
+    ]
+    if (viewer.data?.gitlabConfigured) {
+      tasks.push(
+        client.invalidateQueries({
+          queryKey: ["gitlab", "merge-requests", issueKey],
+        })
+      )
+    }
+    const [result] = (await Promise.all(tasks)) as [
+      Awaited<ReturnType<typeof detail.refetch>>,
+    ]
     if (result.isError) toast.error(result.error.message)
   }
   if (detail.isError && !detail.data)
@@ -104,6 +115,8 @@ export function IssueDetailPage() {
         }
       }
       jiraSiteUrl={viewer.data?.jiraSiteUrl}
+      gitlabConfigured={Boolean(viewer.data?.gitlabConfigured)}
+      gitlabAutoFind={Boolean(viewer.data?.gitlabAutoFind)}
       refreshing={detail.isFetching}
       refresh={refresh}
     />
@@ -114,12 +127,16 @@ function IssueContent({
   detail,
   currentUser,
   jiraSiteUrl,
+  gitlabConfigured,
+  gitlabAutoFind,
   refreshing,
   refresh,
 }: {
   detail: IssueDetail
   currentUser: JiraUser
   jiraSiteUrl?: string
+  gitlabConfigured: boolean
+  gitlabAutoFind: boolean
   refreshing: boolean
   refresh: () => Promise<void>
 }) {
@@ -127,20 +144,127 @@ function IssueContent({
   const [summary, setSummary] = useState<string>()
   const [description, setDescription] = useState<string>()
   const [tab, setTab] = useState("comments")
+  const [mergeRequestsExpanded, setMergeRequestsExpanded] = useState(false)
   const update = useIssueUpdate(issue.key)
   const { preferences, save: savePreferences } = usePreferences()
   const fields = issue.fields
   const detailPreferenceDisabled = !preferences.isSuccess || savePreferences.isPending
   const pinnedProperties =
     preferences.data?.pinnedDetailCards?.properties ?? true
+  const pinnedMergeRequests =
+    preferences.data?.pinnedDetailCards?.mergeRequests ?? true
   const pinnedTimeTracking =
     preferences.data?.pinnedDetailCards?.timeTracking ?? true
   const collapsedProperties =
     preferences.data?.collapsedDetailCards?.properties ?? false
+  const persistedCollapsedMergeRequests =
+    preferences.data?.collapsedDetailCards?.mergeRequests ?? false
+  const collapsedMergeRequests = gitlabAutoFind
+    ? persistedCollapsedMergeRequests
+    : !mergeRequestsExpanded
   const collapsedTimeTracking =
     preferences.data?.collapsedDetailCards?.timeTracking ?? false
-  const bothPinned = pinnedProperties && pinnedTimeTracking
-  const singlePinned = pinnedProperties !== pinnedTimeTracking
+
+  const sidebarCards = [
+    {
+      id: "properties",
+      pinned: pinnedProperties,
+      node: (
+        <Properties
+          key="properties"
+          collapsed={collapsedProperties}
+          collapseDisabled={detailPreferenceDisabled}
+          onToggleCollapse={() =>
+            savePreferences.mutate({
+              collapsedDetailCards: { properties: !collapsedProperties },
+            })
+          }
+          detail={detail}
+          pinned={pinnedProperties}
+          pinDisabled={detailPreferenceDisabled}
+          onTogglePin={() =>
+            savePreferences.mutate({
+              pinnedDetailCards: { properties: !pinnedProperties },
+            })
+          }
+        />
+      ),
+    },
+    ...(gitlabConfigured
+      ? [
+          {
+            id: "mergeRequests",
+            pinned: pinnedMergeRequests,
+            node: (
+              <MergeRequests
+                key="mergeRequests"
+                issueKey={issue.key}
+                collapsed={collapsedMergeRequests}
+                collapseDisabled={
+                  gitlabAutoFind ? detailPreferenceDisabled : false
+                }
+                onToggleCollapse={() => {
+                  if (gitlabAutoFind) {
+                    savePreferences.mutate({
+                      collapsedDetailCards: {
+                        mergeRequests: !persistedCollapsedMergeRequests,
+                      },
+                    })
+                  } else {
+                    setMergeRequestsExpanded((open) => !open)
+                  }
+                }}
+                pinned={pinnedMergeRequests}
+                pinDisabled={detailPreferenceDisabled}
+                onTogglePin={() =>
+                  savePreferences.mutate({
+                    pinnedDetailCards: {
+                      mergeRequests: !pinnedMergeRequests,
+                    },
+                  })
+                }
+              />
+            ),
+          },
+        ]
+      : []),
+    {
+      id: "timeTracking",
+      pinned: pinnedTimeTracking,
+      node: (
+        <TimeTracking
+          key="timeTracking"
+          collapsed={collapsedTimeTracking}
+          collapseDisabled={detailPreferenceDisabled}
+          onToggleCollapse={() =>
+            savePreferences.mutate({
+              collapsedDetailCards: { timeTracking: !collapsedTimeTracking },
+            })
+          }
+          detail={detail}
+          pinned={pinnedTimeTracking}
+          pinDisabled={detailPreferenceDisabled}
+          onTogglePin={() =>
+            savePreferences.mutate({
+              pinnedDetailCards: { timeTracking: !pinnedTimeTracking },
+            })
+          }
+        />
+      ),
+    },
+  ]
+
+  const allPinned = sidebarCards.every((card) => card.pinned)
+  const anyPinned = sidebarCards.some((card) => card.pinned)
+  const sidebarRuns: { pinned: boolean; cards: typeof sidebarCards }[] = []
+  for (const card of sidebarCards) {
+    const previous = sidebarRuns.at(-1)
+    if (previous && previous.pinned === card.pinned) {
+      previous.cards.push(card)
+    } else {
+      sidebarRuns.push({ pinned: card.pinned, cards: [card] })
+    }
+  }
   async function copyKey() {
     try {
       await navigator.clipboard.writeText(issue.key)
@@ -407,57 +531,30 @@ function IssueContent({
       <aside
         className={cn(
           "flex min-w-0 flex-col gap-4 lg:col-start-2 lg:row-span-2 lg:row-start-1",
-          bothPinned
+          allPinned
             ? "self-start lg:sticky lg:top-4"
-            : singlePinned
+            : anyPinned
               ? "lg:self-stretch"
               : "self-start"
         )}
       >
-        <Properties
-          collapsed={collapsedProperties}
-          collapseDisabled={detailPreferenceDisabled}
-          onToggleCollapse={() =>
-            savePreferences.mutate({
-              collapsedDetailCards: { properties: !collapsedProperties },
-            })
-          }
-          detail={detail}
-          pinned={pinnedProperties}
-          pinDisabled={detailPreferenceDisabled}
-          className={
-            pinnedProperties && !pinnedTimeTracking
-              ? "z-10 lg:sticky lg:top-4"
-              : undefined
-          }
-          onTogglePin={() =>
-            savePreferences.mutate({
-              pinnedDetailCards: { properties: !pinnedProperties },
-            })
-          }
-        />
-        <TimeTracking
-          collapsed={collapsedTimeTracking}
-          collapseDisabled={detailPreferenceDisabled}
-          onToggleCollapse={() =>
-            savePreferences.mutate({
-              collapsedDetailCards: { timeTracking: !collapsedTimeTracking },
-            })
-          }
-          detail={detail}
-          pinned={pinnedTimeTracking}
-          pinDisabled={detailPreferenceDisabled}
-          className={
-            !pinnedProperties && pinnedTimeTracking
-              ? "lg:sticky lg:top-4"
-              : undefined
-          }
-          onTogglePin={() =>
-            savePreferences.mutate({
-              pinnedDetailCards: { timeTracking: !pinnedTimeTracking },
-            })
-          }
-        />
+        {allPinned
+          ? sidebarCards.map((card) => card.node)
+          : sidebarRuns.map((run, index) =>
+              run.pinned ? (
+                <div
+                  key={run.cards.map((card) => card.id).join("-")}
+                  className={cn(
+                    "flex min-w-0 flex-col gap-4 lg:sticky lg:top-4",
+                    index === 0 ? "z-10" : "z-20"
+                  )}
+                >
+                  {run.cards.map((card) => card.node)}
+                </div>
+              ) : (
+                run.cards.map((card) => card.node)
+              )
+            )}
       </aside>
     </div>
   )

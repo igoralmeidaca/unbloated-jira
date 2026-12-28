@@ -309,7 +309,7 @@ export function AppShell() {
     location.pathname !== "/work-logs" &&
     !location.pathname.startsWith("/settings")
   )
-    return <Navigate to="/settings?tab=jira&onboarding=1" replace />
+    return <Navigate to="/settings?tab=connections&onboarding=1" replace />
   return (
     <SidebarProvider>
       <AppSidebar viewer={viewer.data} />

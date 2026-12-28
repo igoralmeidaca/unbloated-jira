@@ -193,8 +193,11 @@ func TestPreferencesMigrateAndRemainUserScoped(t *testing.T) {
 	if err != nil || len(legacy.PinnedBoards) != 0 || legacy.Columns.Widths == nil || !legacy.GroupWorkLogsByDay {
 		t.Fatalf("legacy preferences: %+v %v", legacy, err)
 	}
-	if legacy.CollapsedDetailCards.Properties || legacy.CollapsedDetailCards.TimeTracking {
+	if legacy.CollapsedDetailCards.Properties || legacy.CollapsedDetailCards.MergeRequests || legacy.CollapsedDetailCards.TimeTracking {
 		t.Fatalf("legacy detail cards should default to expanded: %+v", legacy.CollapsedDetailCards)
+	}
+	if !legacy.PinnedDetailCards.Properties || !legacy.PinnedDetailCards.MergeRequests || !legacy.PinnedDetailCards.TimeTracking {
+		t.Fatalf("legacy detail cards should default to pinned: %+v", legacy.PinnedDetailCards)
 	}
 	pins := []string{"7"}
 	disabled := false
@@ -233,18 +236,26 @@ func TestCollapsedDetailCardPreferences(t *testing.T) {
 	prefs, err = db.SavePreferences(ctx, "alice", PreferenceUpdate{
 		CollapsedDetailCards: &CollapsedDetailCardsUpdate{TimeTracking: &collapsed},
 	})
-	if err != nil || !prefs.CollapsedDetailCards.Properties || !prefs.CollapsedDetailCards.TimeTracking {
+	if err != nil || !prefs.CollapsedDetailCards.Properties || prefs.CollapsedDetailCards.MergeRequests || !prefs.CollapsedDetailCards.TimeTracking {
 		t.Fatalf("collapse Time tracking independently: %+v %v", prefs, err)
 	}
+	prefs, err = db.SavePreferences(ctx, "alice", PreferenceUpdate{
+		CollapsedDetailCards: &CollapsedDetailCardsUpdate{MergeRequests: &collapsed},
+		PinnedDetailCards:    &PinnedDetailCardsUpdate{MergeRequests: &expanded},
+	})
+	if err != nil || !prefs.CollapsedDetailCards.MergeRequests || prefs.PinnedDetailCards.MergeRequests || !prefs.PinnedDetailCards.Properties || !prefs.PinnedDetailCards.TimeTracking {
+		t.Fatalf("toggle MergeRequests independently: %+v %v", prefs, err)
+	}
 	_, err = db.SavePreferences(ctx, "alice", PreferenceUpdate{
-		CollapsedDetailCards: &CollapsedDetailCardsUpdate{Properties: &expanded},
+		CollapsedDetailCards: &CollapsedDetailCardsUpdate{Properties: &expanded, MergeRequests: &expanded},
+		PinnedDetailCards:    &PinnedDetailCardsUpdate{MergeRequests: &collapsed},
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	prefs, err = db.Preferences(ctx, "alice")
-	if err != nil || prefs.CollapsedDetailCards.Properties || !prefs.CollapsedDetailCards.TimeTracking ||
-		!prefs.PinnedDetailCards.Properties || !prefs.PinnedDetailCards.TimeTracking {
+	if err != nil || prefs.CollapsedDetailCards.Properties || prefs.CollapsedDetailCards.MergeRequests || !prefs.CollapsedDetailCards.TimeTracking ||
+		!prefs.PinnedDetailCards.Properties || !prefs.PinnedDetailCards.MergeRequests || !prefs.PinnedDetailCards.TimeTracking {
 		t.Fatalf("persist expanded Properties and leave pinning independent: %+v %v", prefs, err)
 	}
 	other, err := db.Preferences(ctx, "bob")

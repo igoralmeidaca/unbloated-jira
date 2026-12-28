@@ -68,13 +68,24 @@ func (s server) login(c *gin.Context) {
 }
 
 func (s server) profile(ctx context.Context, u store.User) gin.H {
-	response := gin.H{"id": u.ID, "name": u.Name, "email": u.Email, "jiraConfigured": false, "tempoConfigured": false}
+	response := gin.H{
+		"id":               u.ID,
+		"name":             u.Name,
+		"email":            u.Email,
+		"jiraConfigured":   false,
+		"tempoConfigured":  false,
+		"gitlabConfigured": false,
+		"gitlabAutoFind":   false,
+	}
 	credentials, err := s.credentials(u)
 	if err != nil {
 		return response
 	}
 	response["tempoConfigured"] = credentials.TempoToken != ""
 	response["jiraConfigured"] = credentials.Token != ""
+	gitlabConfigured := credentials.GitLab != nil && credentials.GitLab.Token != "" && credentials.GitLab.BaseURL != ""
+	response["gitlabConfigured"] = gitlabConfigured
+	response["gitlabAutoFind"] = gitlabConfigured && credentials.GitLab.AutoFind
 	if credentials.SiteURL == "" {
 		return response
 	}

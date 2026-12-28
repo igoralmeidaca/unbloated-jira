@@ -83,6 +83,7 @@ func (s server) saveConnection(c *gin.Context) {
 	}
 	if err = s.updateCredentials(ctx, user(c).ID, func(saved jira.Credentials) jira.Credentials {
 		input.TempoToken = saved.TempoToken
+		input.GitLab = saved.GitLab
 		return input
 	}); err != nil {
 		failure(c, err)
@@ -104,7 +105,7 @@ func (s server) updateCredentials(ctx context.Context, userID string, update fun
 		}
 		next := update(saved)
 		var sealed []byte
-		if next.Token != "" || next.TempoToken != "" {
+		if next.Token != "" || next.TempoToken != "" || (next.GitLab != nil && next.GitLab.Token != "") {
 			value, err := json.Marshal(next)
 			if err != nil {
 				return err
@@ -125,8 +126,8 @@ func (s server) updateCredentials(ctx context.Context, userID string, update fun
 func (s server) disconnect(c *gin.Context) {
 	u := user(c)
 	if err := s.updateCredentials(c.Request.Context(), u.ID, func(saved jira.Credentials) jira.Credentials {
-		// Allow a Jira reconnection without re-entering the Tempo token.
-		return jira.Credentials{TempoToken: saved.TempoToken}
+		// Allow a Jira reconnection without re-entering the Tempo or GitLab tokens.
+		return jira.Credentials{TempoToken: saved.TempoToken, GitLab: saved.GitLab}
 	}); err != nil {
 		failure(c, err)
 		return
