@@ -265,7 +265,7 @@
 
 @layer components {
   .activity-beam-pulse {
-    animation: activity-beam-travel 1.6s linear infinite;
+    animation: activity-beam-travel 1s linear infinite backwards;
   }
 
   .adf {
