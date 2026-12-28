@@ -85,6 +85,9 @@ function TimeSlices({ data }: { data: TimeSlice[] }) {
       isAnimationActive={false}
       label={({ index }) => {
         const label = labels[index]
+        const slice = data[index]
+        if (!label || !slice) return <g />
+
         return (
           <text
             x={label.lineX + 4 * label.direction}
@@ -100,10 +103,13 @@ function TimeSlices({ data }: { data: TimeSlice[] }) {
       }}
       labelLine={({ index }: { index: number }) => {
         const label = labels[index]
+        const slice = data[index]
+        if (!label || !slice) return <g />
+
         return (
           <polyline
             points={`${label.edgeX},${label.edgeY} ${label.elbowX},${label.elbowY} ${label.lineX - 4 * label.direction},${label.y} ${label.lineX},${label.y}`}
-            stroke={data[index].fill}
+            stroke={slice.fill}
             fill="none"
           />
         )

@@ -122,7 +122,10 @@ export function WorkBreakdownCard() {
                     />
                   }
                 >
-                  <TimePieChart summary={summary.data} />
+                  <TimePieChart
+                    key={`${period.mode}:${period.period}`}
+                    summary={summary.data}
+                  />
                 </Suspense>
               ) : (
                 <Nothing title="No time logged for this period" />

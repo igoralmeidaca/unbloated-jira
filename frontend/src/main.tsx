@@ -1,4 +1,11 @@
-import { lazy, StrictMode, Suspense, type ReactNode } from "react"
+import {
+  lazy,
+  StrictMode,
+  Suspense,
+  useLayoutEffect,
+  useRef,
+  type ReactNode,
+} from "react"
 import { createRoot } from "react-dom/client"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { ThemeProvider } from "next-themes"
@@ -62,16 +69,49 @@ function RouteLoading() {
 }
 
 function RoutePage({ children }: { children: ReactNode }) {
-  const { pathname } = useLocation()
   return (
     <Suspense fallback={<RouteLoading />}>
-      <div
-        key={pathname}
-        className="page-enter flex min-w-0 flex-1 flex-col gap-6"
-      >
-        {children}
-      </div>
+      <PageTransition>{children}</PageTransition>
     </Suspense>
+  )
+}
+
+function PageTransition({ children }: { children: ReactNode }) {
+  const { pathname } = useLocation()
+  const pageRef = useRef<HTMLDivElement>(null)
+
+  useLayoutEffect(() => {
+    const page = pageRef.current
+    if (!page) return
+
+    const reducedMotion = window.matchMedia(
+      "(prefers-reduced-motion: reduce)"
+    ).matches
+    const animation = page.animate(
+      reducedMotion
+        ? [{ opacity: 0 }, { opacity: 1 }]
+        : [
+            { opacity: 0, transform: "translateY(12px)" },
+            { opacity: 1, transform: "translateY(0)" },
+          ],
+      {
+        duration: reducedMotion ? 300 : 450,
+        easing: reducedMotion ? "ease-out" : "cubic-bezier(0.22, 1, 0.36, 1)",
+        fill: "backwards",
+      }
+    )
+    return () => animation.cancel()
+  }, [pathname])
+
+  return (
+    <div
+      key={pathname}
+      ref={pageRef}
+      data-slot="route-page"
+      className="flex min-w-0 flex-1 flex-col gap-6"
+    >
+      {children}
+    </div>
   )
 }
 
