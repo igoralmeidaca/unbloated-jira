@@ -226,61 +226,75 @@ export function TemplateEditor({
           {!split && issueTypePicker}
           <section className="flex min-h-0 flex-col gap-2">
             <h3 className="text-sm font-semibold">Property order</h3>
-            {selected.length === 0 && <Nothing title="No fields selected" />}
-            <DndContext
-              sensors={sensors}
-              collisionDetection={closestCenter}
-              onDragEnd={({ active, over }) => {
-                if (over && active.id !== over.id)
-                  change(
-                    arrayMove(
-                      selected,
-                      selected.indexOf(String(active.id)),
-                      selected.indexOf(String(over.id))
-                    )
-                  )
-              }}
-            >
-              <SortableContext
-                items={selected}
-                strategy={verticalListSortingStrategy}
+            {selected.length === 0 ? (
+              <div
+                className={cn(
+                  split && "flex items-center justify-center lg:h-96"
+                )}
               >
-                <ul
-                  className={cn(
-                    "flex max-h-60 min-h-0 flex-col gap-1.5 overflow-y-auto p-1",
-                    split && "lg:max-h-96"
-                  )}
+                <Nothing title="No fields selected" />
+              </div>
+            ) : (
+              <DndContext
+                sensors={sensors}
+                collisionDetection={closestCenter}
+                onDragEnd={({ active, over }) => {
+                  if (over && active.id !== over.id)
+                    change(
+                      arrayMove(
+                        selected,
+                        selected.indexOf(String(active.id)),
+                        selected.indexOf(String(over.id))
+                      )
+                    )
+                }}
+              >
+                <SortableContext
+                  items={selected}
+                  strategy={verticalListSortingStrategy}
                 >
-                  {selected.map((id) => (
-                    <SortableField
-                      key={id}
-                      id={id}
-                      name={names.get(id) ?? fallbackName(id)}
-                      remove={() =>
-                        change(selected.filter((field) => field !== id))
-                      }
-                    />
-                  ))}
-                </ul>
-              </SortableContext>
-            </DndContext>
+                  <ul
+                    className={cn(
+                      "flex max-h-60 min-h-0 flex-col gap-1.5 overflow-y-auto p-1",
+                      split && "lg:h-96 lg:max-h-none"
+                    )}
+                  >
+                    {selected.map((id) => (
+                      <SortableField
+                        key={id}
+                        id={id}
+                        name={names.get(id) ?? fallbackName(id)}
+                        remove={() =>
+                          change(selected.filter((field) => field !== id))
+                        }
+                      />
+                    ))}
+                  </ul>
+                </SortableContext>
+              </DndContext>
+            )}
           </section>
           {split && actions}
         </div>
         {!split && <Separator />}
-        <FieldSet className="min-h-0 min-w-0">
-          <FieldLegend variant="label">Available fields</FieldLegend>
-          <FieldGroup className="min-h-0 gap-2">
+        <FieldSet className="min-h-0 min-w-0 gap-0">
+          <FieldLegend variant="label" className="mb-2 font-semibold">
+            Available fields
+          </FieldLegend>
+          <FieldGroup
+            className={cn("min-h-0 gap-2", split && "lg:h-96")}
+          >
             <SearchBox
               autoFocus
               label="Find a field"
               value={text}
               onChange={setText}
+              className="shrink-0"
             />
             <FieldGroup
               className={cn(
                 "max-h-60 min-h-0 gap-2 overflow-y-auto p-1",
-                split && "lg:max-h-96"
+                split && "lg:max-h-none lg:flex-1"
               )}
             >
               {!matching.length && <Nothing title="No matching fields" />}

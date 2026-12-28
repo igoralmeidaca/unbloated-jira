@@ -113,7 +113,10 @@ export function CommandSearch({
         onOpenChange(value)
       }}
     >
-      <DialogContent className="overflow-hidden p-0" showCloseButton={false}>
+      <DialogContent
+        className="overflow-hidden p-0 sm:max-w-2xl"
+        showCloseButton={false}
+      >
         <DialogTitle className="sr-only">Quick search</DialogTitle>
         <DialogDescription className="sr-only">
           Find an issue by ticket number, key, or search text.
