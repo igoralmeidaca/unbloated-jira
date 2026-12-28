@@ -3,6 +3,7 @@ import {
   queryOptions,
   useMutation,
   useQueryClient,
+  type QueryClient,
 } from "@tanstack/react-query"
 import { toast } from "sonner"
 import { api, APIError, issuePath } from "@/lib/api"
@@ -13,6 +14,7 @@ import type {
   GitLabSettings,
   Issue,
   IssueDetail,
+  IssueLinkType,
   IssuePage,
   Meta,
   Status,
@@ -51,6 +53,39 @@ export const detailQuery = (key: string, options?: { trace?: boolean }) =>
     queryFn: ({ signal }) =>
       api<IssueDetail>(issuePath(key), "GET", undefined, signal, options),
   })
+export const activityQueryKey = (key: string) =>
+  ["jira", "activity", key] as const
+export const issueLinkTypesQuery = queryOptions({
+  queryKey: ["jira", "issue-link-types"],
+  queryFn: ({ signal }) =>
+    api<{ issueLinkTypes: IssueLinkType[] }>(
+      "/jira/issue-link-types",
+      "GET",
+      undefined,
+      signal
+    ),
+})
+export const quickSearchQuery = (term: string) =>
+  queryOptions({
+    queryKey: ["jira", "quick", term],
+    queryFn: ({ signal }) =>
+      api<IssuePage>(
+        `/jira/quick-search?q=${encodeURIComponent(term)}`,
+        "GET",
+        undefined,
+        signal
+      ),
+  })
+
+export async function invalidateIssueLinks(client: QueryClient, keys: string[]) {
+  await Promise.all(
+    [...new Set(keys)].flatMap((key) => [
+      client.invalidateQueries({ queryKey: detailQuery(key).queryKey }),
+      client.invalidateQueries({ queryKey: activityQueryKey(key) }),
+    ])
+  )
+}
+
 export const searchQuery = (jql: string, nextPageToken?: string) =>
   queryOptions({
     queryKey: ["jira", "search", jql, nextPageToken],

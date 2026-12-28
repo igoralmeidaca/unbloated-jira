@@ -1,6 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import {
-  ArrowUpRight,
   Download,
   File,
   MessageSquareReply,
@@ -8,7 +7,6 @@ import {
   Trash2,
 } from "lucide-react"
 import { useState, type ReactNode } from "react"
-import { Link } from "react-router-dom"
 import { toast } from "sonner"
 import { Failure, LoadingRows, Nothing, UserAvatar } from "@/components/common"
 import {
@@ -30,22 +28,17 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card"
-import { Separator } from "@/components/ui/separator"
-import { Spinner } from "@/components/ui/spinner"
 import { api, attachmentPath, issuePath } from "@/lib/api"
-import { detailQuery } from "@/hooks/use-data"
+import { activityQueryKey, detailQuery } from "@/hooks/use-data"
 import type {
   Activity,
   Attachment,
   Comment,
-  Issue,
-  IssuePage,
   JiraUser,
   Node,
 } from "@/lib/types"
 import { relativeTime } from "@/lib/utils"
 import { ADF } from "./adf"
-import { StatusBadge } from "./issue-list"
 
 import { CommentEditor } from "./comment-editor"
 import { Lightbox, previewable } from "./lightbox"
@@ -110,105 +103,6 @@ export function Attachments({ attachments }: { attachments: Attachment[] }) {
           </div>
         ))}
         <Lightbox attachment={active} close={() => setActive(undefined)} />
-      </CardContent>
-    </Card>
-  )
-}
-
-export function LinkedItems({
-  issue,
-  children,
-  token,
-}: {
-  issue: Issue
-  children: Issue[]
-  token?: string
-}) {
-  const client = useQueryClient()
-  const [more, setMore] = useState<Issue[]>([])
-  const [next, setNext] = useState(token)
-  const load = useMutation({
-    mutationFn: () =>
-      api<IssuePage>(
-        `${issuePath(issue.key)}/children?nextPageToken=${encodeURIComponent(next ?? "")}`
-      ),
-    onSuccess: (page) => {
-      setMore((items) => [...items, ...page.issues])
-      setNext(page.nextPageToken)
-    },
-  })
-  const groups = new Map<string, Issue[]>()
-  function add(name: string, value?: Issue) {
-    if (!value) return
-    const list = groups.get(name) ?? []
-    if (!list.some((item) => item.key === value.key))
-      groups.set(name, [...list, value])
-  }
-  add("Parent / Epic", issue.fields.parent)
-  for (const child of [...(issue.fields.subtasks ?? []), ...children, ...more])
-    add("Subtasks and children", child)
-  for (const link of issue.fields.issuelinks ?? []) {
-    add(link.type.outward || "Linked issues", link.outwardIssue)
-    add(link.type.inward || "Linked issues", link.inwardIssue)
-  }
-  if (!groups.size && !next) return null
-  return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Linked items</CardTitle>
-      </CardHeader>
-      <CardContent className="flex flex-col gap-5">
-        {Array.from(groups, ([name, list]) => (
-          <section key={name} className="flex flex-col gap-2">
-            <h3 className="text-xs font-semibold tracking-wide text-muted-foreground">
-              {name}
-            </h3>
-            <div className="rounded-lg border">
-              {list.map((row, i) => (
-                <div key={row.key}>
-                  {i > 0 && <Separator />}
-                  <Link
-                    to={`/issues/${encodeURIComponent(row.key)}`}
-                    className="flex min-w-0 items-center gap-3 p-2.5 text-sm hover:bg-muted"
-                    onMouseEnter={() =>
-                      void client.prefetchQuery(
-                        detailQuery(row.key, { trace: false })
-                      )
-                    }
-                    onFocus={() =>
-                      void client.prefetchQuery(
-                        detailQuery(row.key, { trace: false })
-                      )
-                    }
-                  >
-                    <Badge variant="issueKey" className="shrink-0 font-mono">
-                      {row.key}
-                    </Badge>
-                    <span className="flex-1 truncate">
-                      {row.fields?.summary ?? row.key}
-                    </span>
-                    {row.fields?.status && (
-                      <StatusBadge status={row.fields.status} />
-                    )}
-                    <ArrowUpRight className="size-4 shrink-0 text-muted-foreground" />
-                  </Link>
-                </div>
-              ))}
-            </div>
-          </section>
-        ))}
-        {load.isError && <Failure error={load.error} />}
-        {next && (
-          <Button
-            variant="outline"
-            className="self-start"
-            disabled={load.isPending}
-            onClick={() => load.mutate()}
-          >
-            {load.isPending && <Spinner data-icon="inline-start" />}Load more
-            children
-          </Button>
-        )}
       </CardContent>
     </Card>
   )
@@ -557,7 +451,7 @@ export function CommentsPanel({
 export function ActivityPanel({ issueKey }: { issueKey: string }) {
   const [page, setPage] = useState(0)
   const activity = useQuery({
-    queryKey: ["jira", "activity", issueKey, page],
+    queryKey: [...activityQueryKey(issueKey), page],
     queryFn: ({ signal }) =>
       api<{
         values: Activity[]

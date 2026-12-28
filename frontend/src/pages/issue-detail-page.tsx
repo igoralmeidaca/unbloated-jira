@@ -10,8 +10,8 @@ import {
   Attachments,
   ActivityPanel,
   CommentsPanel,
-  LinkedItems,
 } from "@/components/issues/issue-panels"
+import { LinkedItems } from "@/components/issues/linked-items"
 import { MergeRequests } from "@/components/issues/merge-requests"
 import { Properties } from "@/components/issues/templates"
 import { TimeTracking } from "@/components/issues/time-tracking"

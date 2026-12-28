@@ -66,6 +66,7 @@ func TestLocalAccountWorkspaceAndExport(t *testing.T) {
 	}
 	request("GET", "/api/preferences", "", 401)
 	request("GET", "/api/jira/avatar", "", 401)
+	request("GET", "/api/jira/issue-link-types", "", 401)
 	request("GET", "/api/auth/me", "", 401)
 	res, profile := request("POST", "/api/auth/register", `{"name":"Local User","email":"local@example.test","password":"test-password-123"}`, 201)
 	cookies := res.Cookies()
@@ -80,6 +81,9 @@ func TestLocalAccountWorkspaceAndExport(t *testing.T) {
 		t.Fatalf("profile: %s", data)
 	}
 	request("GET", "/api/jira/dashboard", "", 409)
+	request("GET", "/api/jira/issue-link-types", "", 409)
+	request("POST", "/api/jira/issues/QA-1/links", `{"typeName":"Blocks","direction":"outward","targetKey":"QA-2"}`, 409)
+	request("DELETE", "/api/jira/issues/QA-1/links/508", "", 409)
 	ctx := context.Background()
 	u, err := db.UserByEmail(ctx, "local@example.test")
 	if err != nil {

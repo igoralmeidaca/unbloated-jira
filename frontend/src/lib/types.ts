@@ -65,6 +65,12 @@ export interface Attachment {
   size: number
   mediaId?: string
 }
+export interface IssueLinkType {
+  id: string
+  name: string
+  inward: string
+  outward: string
+}
 export interface IssueFields {
   summary: string
   status?: Status

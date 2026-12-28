@@ -22,9 +22,8 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import { LoadingRows } from "@/components/common"
-import { api } from "@/lib/api"
-import { detailQuery } from "@/hooks/use-data"
-import type { Issue, IssuePage } from "@/lib/types"
+import { detailQuery, quickSearchQuery } from "@/hooks/use-data"
+import type { Issue } from "@/lib/types"
 import { issueKeyPattern } from "@/lib/utils"
 
 type Recent = Pick<Issue, "key"> & { summary: string }
@@ -82,14 +81,7 @@ export function CommandSearch({
   const canSearch = numeric || text.length >= 2
   const ready = term === text
   const search = useQuery({
-    queryKey: ["jira", "quick", term],
-    queryFn: ({ signal }) =>
-      api<IssuePage>(
-        `/jira/quick-search?q=${encodeURIComponent(term)}`,
-        "GET",
-        undefined,
-        signal
-      ),
+    ...quickSearchQuery(term),
     enabled: open && canSearch && (numeric || term.length >= 2),
     placeholderData: keepPreviousData,
   })
