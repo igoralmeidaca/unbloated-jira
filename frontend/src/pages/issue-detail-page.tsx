@@ -1,8 +1,8 @@
 import { usePageTitle } from "@/hooks/use-page-title"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
-import { Copy, Ellipsis, ExternalLink, Pencil, RefreshCw } from "lucide-react"
+import { ArrowLeft, Copy, ExternalLink, Pencil, RefreshCw } from "lucide-react"
 import { useEffect, useState } from "react"
-import { useParams } from "react-router-dom"
+import { useNavigate, useParams } from "react-router-dom"
 import { toast } from "sonner"
 import { Failure, LoadingRows } from "@/components/common"
 import { ADF, toMarkdown } from "@/components/issues/adf"
@@ -30,13 +30,6 @@ import {
   FieldGroup,
   FieldLabel,
 } from "@/components/ui/field"
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuGroup,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu"
 import { Input } from "@/components/ui/input"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Spinner } from "@/components/ui/spinner"
@@ -138,6 +131,7 @@ function IssueContent({
   refresh: () => Promise<void>
 }) {
   const { issue } = detail
+  const navigate = useNavigate()
   const [summary, setSummary] = useState<string>()
   const [description, setDescription] = useState<string>()
   const [tab, setTab] = useState("comments")
@@ -265,6 +259,13 @@ function IssueContent({
   const jiraIssueUrl = jiraSiteUrl
     ? `${jiraSiteUrl}/browse/${encodeURIComponent(issue.key)}`
     : undefined
+  function goBack() {
+    if (window.history.state?.idx > 0) {
+      void navigate(-1)
+      return
+    }
+    void navigate("/issues", { replace: true })
+  }
   async function copyKey() {
     try {
       await navigator.clipboard.writeText(issue.key)
@@ -276,9 +277,60 @@ function IssueContent({
   return (
     <div className="grid min-w-0 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_300px] xl:grid-cols-[minmax(0,1fr)_320px]">
       <div className="flex min-w-0 flex-col gap-4">
-        <header className="flex min-w-0 items-start gap-2">
+        <header className="flex min-w-0 flex-col gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <Button type="button" variant="ghost" size="xs" onClick={goBack}>
+              <ArrowLeft data-icon="inline-start" />
+              Back
+            </Button>
+            <div className="flex shrink-0 items-center gap-0.5">
+              <Button
+                variant="ghost"
+                size="xs"
+                aria-label="Copy key"
+                title="Copy key"
+                onClick={() => void copyKey()}
+              >
+                <Copy data-icon="inline-start" />
+                <span className="hidden xl:inline">Copy key</span>
+              </Button>
+              {jiraIssueUrl && (
+                <Button variant="ghost" size="xs" asChild>
+                  <a
+                    href={jiraIssueUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    aria-label="Open in Jira"
+                    title="Open in Jira"
+                  >
+                    <ExternalLink data-icon="inline-start" />
+                    <span className="hidden xl:inline">Open in Jira</span>
+                  </a>
+                </Button>
+              )}
+              <Separator
+                orientation="vertical"
+                className="mx-1 h-4 self-center"
+              />
+              <Button
+                variant="ghost"
+                size="xs"
+                disabled={refreshing}
+                aria-label="Refresh"
+                title="Refresh"
+                onClick={() => void refresh()}
+              >
+                {refreshing ? (
+                  <Spinner data-icon="inline-start" />
+                ) : (
+                  <RefreshCw data-icon="inline-start" />
+                )}
+                <span className="hidden xl:inline">Refresh</span>
+              </Button>
+            </div>
+          </div>
           {summary === undefined ? (
-            <div className="flex min-w-0 flex-1 items-start gap-2">
+            <div className="flex min-w-0 items-start gap-2">
               <h1 className="min-w-0 text-2xl font-semibold tracking-tight wrap-break-word">
                 {fields.summary}
               </h1>
@@ -295,7 +347,6 @@ function IssueContent({
             </div>
           ) : (
             <form
-              className="min-w-0 flex-1"
               onSubmit={(event) => {
                 event.preventDefault()
                 if (summary.trim())
@@ -336,86 +387,6 @@ function IssueContent({
               </FieldGroup>
             </form>
           )}
-          <div className="hidden shrink-0 items-center gap-0.5 lg:flex">
-            <Button
-              variant="ghost"
-              size="xs"
-              aria-label="Copy key"
-              title="Copy key"
-              onClick={() => void copyKey()}
-            >
-              <Copy data-icon="inline-start" />
-              <span className="hidden xl:inline">Copy key</span>
-            </Button>
-            {jiraIssueUrl && (
-              <Button variant="ghost" size="xs" asChild>
-                <a
-                  href={jiraIssueUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                  aria-label="Open in Jira"
-                  title="Open in Jira"
-                >
-                  <ExternalLink data-icon="inline-start" />
-                  <span className="hidden xl:inline">Open in Jira</span>
-                </a>
-              </Button>
-            )}
-            <Separator
-              orientation="vertical"
-              className="mx-1 h-4 self-center"
-            />
-            <Button
-              variant="ghost"
-              size="xs"
-              disabled={refreshing}
-              aria-label="Refresh"
-              title="Refresh"
-              onClick={() => void refresh()}
-            >
-              {refreshing ? (
-                <Spinner data-icon="inline-start" />
-              ) : (
-                <RefreshCw data-icon="inline-start" />
-              )}
-              <span className="hidden xl:inline">Refresh</span>
-            </Button>
-          </div>
-          <DropdownMenu modal={false}>
-            <DropdownMenuTrigger asChild>
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                aria-label="Issue actions"
-                className="lg:hidden"
-              >
-                <Ellipsis />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="lg:hidden">
-              <DropdownMenuGroup>
-                <DropdownMenuItem onSelect={() => void copyKey()}>
-                  <Copy />
-                  Copy key
-                </DropdownMenuItem>
-                {jiraIssueUrl && (
-                  <DropdownMenuItem asChild>
-                    <a href={jiraIssueUrl} target="_blank" rel="noreferrer">
-                      <ExternalLink />
-                      Open in Jira
-                    </a>
-                  </DropdownMenuItem>
-                )}
-                <DropdownMenuItem
-                  disabled={refreshing}
-                  onSelect={() => void refresh()}
-                >
-                  <RefreshCw />
-                  Refresh
-                </DropdownMenuItem>
-              </DropdownMenuGroup>
-            </DropdownMenuContent>
-          </DropdownMenu>
         </header>
         <Card>
           <CardHeader>
