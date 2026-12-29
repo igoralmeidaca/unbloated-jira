@@ -43,6 +43,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
+import { Empty, EmptyDescription } from "@/components/ui/empty"
 import { Separator } from "@/components/ui/separator"
 import {
   Sidebar,
@@ -190,7 +191,24 @@ function AppSidebar({ viewer }: { viewer: Viewer }) {
         </SidebarGroup>
         {viewer.jiraConfigured && (
           <SidebarGroup>
-            <SidebarGroupLabel>Pinned filters</SidebarGroupLabel>
+            <SidebarGroupLabel className="h-auto min-h-8 justify-between gap-2 pr-1">
+              <span>Pinned filters</span>
+              <Button
+                asChild
+                variant={onSavedFilters ? "secondary" : "ghost"}
+                size="icon-sm"
+                className="max-md:size-11"
+              >
+                <Link
+                  to={savedFiltersPath}
+                  aria-label="Manage saved filters"
+                  aria-current={onSavedFilters ? "page" : undefined}
+                  onClick={closeMobileSidebar}
+                >
+                  <Bookmark />
+                </Link>
+              </Button>
+            </SidebarGroupLabel>
             {filters.isPending && (
               <div role="status" className="flex flex-col gap-2 px-3 py-2">
                 <span className="sr-only">Loading pinned filters</span>
@@ -214,47 +232,35 @@ function AppSidebar({ viewer }: { viewer: Viewer }) {
                 </Button>
               </Alert>
             )}
-            <SidebarMenu>
-              {pinned.map((filter) => (
-                <SidebarMenuItem key={filter.id}>
-                  <SidebarMenuButton
-                    asChild
-                    isActive={activePin === filter}
-                    tooltip={{
-                      children: filter.name,
-                      hidden: isMobile,
-                      className: "wrap-anywhere",
-                    }}
-                    className="max-md:items-start max-md:py-3 max-md:[&>span:last-child]:wrap-anywhere max-md:[&>span:last-child]:whitespace-normal max-md:[&>svg]:mt-0.5"
-                  >
-                    <Link
-                      to={`/issues?filter=${encodeURIComponent(filter.id)}`}
-                      aria-current={activePin === filter ? "page" : undefined}
-                      onClick={closeMobileSidebar}
+            {filters.isSuccess && pinned.length === 0 && (
+              <Empty className="items-start gap-0 px-3 py-1 text-left">
+                <EmptyDescription className="text-xs">
+                  No pinned filters
+                </EmptyDescription>
+              </Empty>
+            )}
+            {pinned.length > 0 && (
+              <SidebarMenu>
+                {pinned.map((filter) => (
+                  <SidebarMenuItem key={filter.id}>
+                    <SidebarMenuButton
+                      asChild
+                      isActive={activePin === filter}
+                      className="h-auto min-h-8 items-start py-1.5 max-md:py-3 [&>span:last-child]:wrap-anywhere [&>span:last-child]:whitespace-normal [&>svg]:mt-0.5"
                     >
-                      <Pin />
-                      <span>{filter.name}</span>
-                    </Link>
-                  </SidebarMenuButton>
-                </SidebarMenuItem>
-              ))}
-              <SidebarMenuItem>
-                <SidebarMenuButton
-                  asChild
-                  isActive={onSavedFilters}
-                  className="text-muted-foreground"
-                >
-                  <Link
-                    to={savedFiltersPath}
-                    aria-current={onSavedFilters ? "page" : undefined}
-                    onClick={closeMobileSidebar}
-                  >
-                    <Bookmark />
-                    <span>Manage saved filters</span>
-                  </Link>
-                </SidebarMenuButton>
-              </SidebarMenuItem>
-            </SidebarMenu>
+                      <Link
+                        to={`/issues?filter=${encodeURIComponent(filter.id)}`}
+                        aria-current={activePin === filter ? "page" : undefined}
+                        onClick={closeMobileSidebar}
+                      >
+                        <Pin />
+                        <span>{filter.name}</span>
+                      </Link>
+                    </SidebarMenuButton>
+                  </SidebarMenuItem>
+                ))}
+              </SidebarMenu>
+            )}
           </SidebarGroup>
         )}
       </SidebarContent>
