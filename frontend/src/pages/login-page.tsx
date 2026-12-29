@@ -141,7 +141,7 @@ export function LoginPage() {
     <main className="min-h-svh bg-sidebar">
       <div className="mx-auto grid min-h-svh w-full max-w-md content-start gap-4 px-4 py-4 sm:gap-8 sm:px-6 sm:py-12 lg:max-w-6xl lg:grid-cols-[minmax(0,1fr)_26rem] lg:content-center lg:items-center lg:gap-12 lg:px-12 xl:gap-20">
         <header className="flex flex-col items-start gap-2 lg:gap-6">
-          <Brand slogan={false} />
+          <Brand slogan={false} showTile={false} />
           <p className="hidden text-[clamp(2.5rem,4.2vw,3.75rem)] leading-[1.05] font-semibold tracking-tight lg:block">
             All the issues.
             <span className="block text-brand">None of the bloat.</span>

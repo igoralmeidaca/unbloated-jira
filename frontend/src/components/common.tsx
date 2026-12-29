@@ -55,21 +55,37 @@ export function UserAvatar({
   )
 }
 
-export function Brand({ slogan = true }: { slogan?: boolean }) {
+export function Brand({
+  slogan = true,
+  showTile = true,
+}: {
+  slogan?: boolean
+  showTile?: boolean
+}) {
   return (
-    <div className="min-w-0">
-      <div className="text-[17px] leading-[1.15] font-bold tracking-tight whitespace-nowrap">
-        Un
-        <span className="relative mx-px inline-block rounded-[4px] bg-tone-violet px-1 font-medium tracking-normal text-tone-violet-foreground after:pointer-events-none after:absolute after:inset-x-0.5 after:top-[55%] after:h-[1.5px] after:rounded-[1px] after:bg-brand">
-          bloated
-        </span>{" "}
-        Jira
-      </div>
-      {slogan && (
-        <div className="mt-1 text-[11px] leading-none whitespace-nowrap text-muted-foreground">
-          All the issues. None of the bloat.
-        </div>
+    <div className="flex items-center gap-2">
+      {showTile && (
+        <span
+          aria-hidden="true"
+          className="grid size-9.5 shrink-0 place-items-center rounded-lg border border-logo-border bg-logo text-base leading-none font-bold tracking-[-0.04em] text-logo-foreground shadow-logo select-none"
+        >
+          UN
+        </span>
       )}
+      <div className="min-w-0">
+        <div className="text-[17px] leading-[1.15] font-bold tracking-tight whitespace-nowrap">
+          {showTile ? <span className="sr-only">Un</span> : "Un"}
+          <span className="relative mx-px inline-block rounded-[4px] bg-tone-violet px-1 font-medium tracking-normal text-tone-violet-foreground after:pointer-events-none after:absolute after:inset-x-0.5 after:top-[55%] after:h-[1.5px] after:rounded-[1px] after:bg-brand">
+            bloated
+          </span>{" "}
+          Jira
+        </div>
+        {slogan && (
+          <div className="mt-1 text-[11px] leading-none whitespace-nowrap text-muted-foreground">
+            All the issues. None of the bloat.
+          </div>
+        )}
+      </div>
     </div>
   )
 }
