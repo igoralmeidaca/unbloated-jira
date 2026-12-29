@@ -261,12 +261,12 @@ function ADFCodeBlock({ node }: { node: Node }) {
           <CodeBlockCopyButton type="button" value={code} />
         </CodeBlockActions>
       </CodeBlockHeader>
-      <CodeBlockContent>
+      <CodeBlockContent lineNumbers>
         {lines
           ? lines.map((line, index) => (
               <CodeBlockLine key={index}>{line}</CodeBlockLine>
             ))
-          : code.replace(/\r\n?/g, "\n").replace(/\n$/, "")}
+          : code.replace(/\r\n?/g, "\n")}
       </CodeBlockContent>
     </CodeBlock>
   )
