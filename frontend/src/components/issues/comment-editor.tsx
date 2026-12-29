@@ -130,6 +130,7 @@ export function CommentEditor({
   user,
   label,
   action,
+  showHeader = true,
   initial,
   attachments,
   mediaIds,
@@ -143,6 +144,7 @@ export function CommentEditor({
   user: JiraUser
   label: string
   action: string
+  showHeader?: boolean
   initial?: Node
   attachments: Attachment[]
   mediaIds: Record<string, string>
@@ -309,10 +311,13 @@ export function CommentEditor({
         }
       }}
     >
-      <UserAvatar user={user} size="sm" className="mt-1" />
+      {showHeader && <UserAvatar user={user} size="sm" className="mt-1" />}
       <FieldGroup className="min-w-0 flex-1 gap-2">
         <Field className="gap-1" data-disabled={saving}>
-          <div id={labelId} className="text-sm font-medium">
+          <div
+            id={labelId}
+            className={showHeader ? "text-sm font-medium" : "sr-only"}
+          >
             {label}
           </div>
           <div
