@@ -11,19 +11,13 @@ import {
   ActivityPanel,
   CommentsPanel,
 } from "@/components/issues/issue-panels"
+import { IssueSection } from "@/components/issues/issue-section"
 import { LinkedItems } from "@/components/issues/linked-items"
 import { MergeRequests } from "@/components/issues/merge-requests"
 import { Properties } from "@/components/issues/templates"
 import { TimeTracking } from "@/components/issues/time-tracking"
 import { Separator } from "@/components/ui/separator"
 import { Button } from "@/components/ui/button"
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card"
 import {
   Field,
   FieldDescription,
@@ -85,7 +79,7 @@ export function IssueDetailPage() {
       <>
         <Skeleton className="h-6 w-40" />
         <Skeleton className="h-9 w-3/4" />
-        <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_300px] xl:grid-cols-[minmax(0,1fr)_320px]">
+        <div className="grid gap-4 lg:gap-8 lg:grid-cols-[minmax(0,1fr)_300px] xl:grid-cols-[minmax(0,1fr)_320px]">
           <div className="flex flex-col gap-4">
             <Skeleton className="h-40 w-full" />
             <LoadingRows />
@@ -275,9 +269,9 @@ function IssueContent({
     }
   }
   return (
-    <div className="grid min-w-0 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_300px] xl:grid-cols-[minmax(0,1fr)_320px]">
-      <div className="flex min-w-0 flex-col gap-4">
-        <header className="flex min-w-0 flex-col gap-3">
+    <div className="grid min-w-0 items-start gap-4 lg:gap-8 lg:grid-cols-[minmax(0,1fr)_300px] xl:grid-cols-[minmax(0,1fr)_320px]">
+      <div className="flex min-w-0 flex-col">
+        <header className="flex min-w-0 flex-col gap-3 pb-6">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <Button type="button" variant="ghost" size="xs" onClick={goBack}>
               <ArrowLeft data-icon="inline-start" />
@@ -388,115 +382,118 @@ function IssueContent({
             </form>
           )}
         </header>
-        <Card>
-          <CardHeader>
-            <div className="flex items-center justify-between gap-3">
-              <CardTitle>Description</CardTitle>
-              {detail.editmeta.fields?.description &&
-                description === undefined && (
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() =>
-                      setDescription(toMarkdown(fields.description))
-                    }
-                  >
-                    <Pencil data-icon="inline-start" />
-                    Edit
-                  </Button>
-                )}
-            </div>
-          </CardHeader>
-          <CardContent>
-            {description === undefined ? (
+        <IssueSection
+          title="Description"
+          action={
+            detail.editmeta.fields?.description &&
+            description === undefined && (
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => setDescription(toMarkdown(fields.description))}
+              >
+                <Pencil data-icon="inline-start" />
+                Edit
+              </Button>
+            )
+          }
+        >
+          {description === undefined ? (
+            <div className="[&_.adf>:where(p,h1,h2,h3,h4,h5,h6,ul,ol,blockquote)]:max-w-[70ch]">
               <ADF
                 document={fields.description}
                 attachments={fields.attachment}
                 mediaIds={detail.mediaIds}
               />
-            ) : (
-              <form
-                onSubmit={(event) => {
-                  event.preventDefault()
-                  if (description === toMarkdown(fields.description)) {
-                    setDescription(undefined)
-                    return
-                  }
-                  update.mutate(
-                    { markdown: { description } },
-                    { onSuccess: () => setDescription(undefined) }
-                  )
-                }}
-              >
-                <FieldGroup className="gap-3">
-                  <Field>
-                    <FieldLabel htmlFor="edit-description" className="sr-only">
-                      Description
-                    </FieldLabel>
-                    <Textarea
-                      autoFocus
-                      id="edit-description"
-                      rows={10}
-                      value={description}
-                      onChange={(e) => setDescription(e.target.value)}
-                    />
-                    <FieldDescription>
-                      Markdown formatting is supported.
-                    </FieldDescription>
-                  </Field>
-                  <Field orientation="horizontal">
-                    <Button type="submit" disabled={update.isPending}>
-                      {update.isPending && <Spinner data-icon="inline-start" />}
-                      Save description
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      onClick={() => setDescription(undefined)}
-                    >
-                      Cancel
-                    </Button>
-                  </Field>
-                </FieldGroup>
-              </form>
-            )}
-          </CardContent>
-        </Card>
+            </div>
+          ) : (
+            <form
+              onSubmit={(event) => {
+                event.preventDefault()
+                if (description === toMarkdown(fields.description)) {
+                  setDescription(undefined)
+                  return
+                }
+                update.mutate(
+                  { markdown: { description } },
+                  { onSuccess: () => setDescription(undefined) }
+                )
+              }}
+            >
+              <FieldGroup className="gap-3">
+                <Field>
+                  <FieldLabel htmlFor="edit-description" className="sr-only">
+                    Description
+                  </FieldLabel>
+                  <Textarea
+                    autoFocus
+                    id="edit-description"
+                    rows={10}
+                    value={description}
+                    onChange={(e) => setDescription(e.target.value)}
+                  />
+                  <FieldDescription>
+                    Markdown formatting is supported.
+                  </FieldDescription>
+                </Field>
+                <Field orientation="horizontal">
+                  <Button type="submit" disabled={update.isPending}>
+                    {update.isPending && <Spinner data-icon="inline-start" />}
+                    Save description
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => setDescription(undefined)}
+                  >
+                    Cancel
+                  </Button>
+                </Field>
+              </FieldGroup>
+            </form>
+          )}
+        </IssueSection>
         <Attachments attachments={fields.attachment ?? []} />
         <LinkedItems
           issue={issue}
           children={detail.children}
           token={detail.childrenNextPageToken}
         />
-        <Card>
-          <CardHeader>
-            <CardTitle>Discussion and history</CardTitle>
-            <CardDescription>
-              Read the conversation or review Jira field changes.
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <Tabs value={tab} onValueChange={setTab} className="gap-4">
-              <TabsList>
-                <TabsTrigger value="comments">Comments</TabsTrigger>
-                <TabsTrigger value="activity">Activity</TabsTrigger>
-              </TabsList>
-              <TabsContent value="comments">
-                {tab === "comments" && (
-                  <CommentsPanel
-                    issueKey={issue.key}
-                    currentUser={currentUser}
-                    attachments={fields.attachment}
-                    mediaIds={detail.mediaIds}
-                  />
-                )}
-              </TabsContent>
-              <TabsContent value="activity">
-                {tab === "activity" && <ActivityPanel issueKey={issue.key} />}
-              </TabsContent>
-            </Tabs>
-          </CardContent>
-        </Card>
+        <IssueSection title="Discussion and history">
+          <Tabs value={tab} onValueChange={setTab} className="gap-3.5">
+            <TabsList
+              variant="line"
+              aria-label="Issue discussion and history"
+              className="w-full justify-start gap-4 border-b p-0"
+            >
+              <TabsTrigger
+                value="comments"
+                className="flex-none rounded-none px-0 text-muted-foreground group-data-horizontal/tabs:after:-bottom-[2.5px]"
+              >
+                Comments
+              </TabsTrigger>
+              <TabsTrigger
+                value="activity"
+                className="flex-none rounded-none px-0 text-muted-foreground group-data-horizontal/tabs:after:-bottom-[2.5px]"
+              >
+                Activity
+              </TabsTrigger>
+            </TabsList>
+            <TabsContent value="comments">
+              {tab === "comments" && (
+                <CommentsPanel
+                  issueKey={issue.key}
+                  currentUser={currentUser}
+                  attachments={fields.attachment}
+                  mediaIds={detail.mediaIds}
+                />
+              )}
+            </TabsContent>
+            <TabsContent value="activity">
+              {tab === "activity" && <ActivityPanel issueKey={issue.key} />}
+            </TabsContent>
+          </Tabs>
+        </IssueSection>
       </div>
       <aside
         className={cn(

@@ -21,13 +21,6 @@ import {
 } from "@/components/ui/alert-dialog"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card"
 import { api, attachmentPath, issuePath } from "@/lib/api"
 import { activityQueryKey, detailQuery } from "@/hooks/use-data"
 import { usePreferences } from "@/hooks/use-preferences"
@@ -42,24 +35,22 @@ import { cn, relativeTime } from "@/lib/utils"
 import { ADF } from "./adf"
 
 import { CommentEditor } from "./comment-editor"
+import { IssueSection } from "./issue-section"
 import { Lightbox, previewable } from "./lightbox"
 
 export function Attachments({ attachments }: { attachments: Attachment[] }) {
   const [active, setActive] = useState<Attachment>()
   if (!attachments.length) return null
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Attachments</CardTitle>
-        <CardDescription>
-          {attachments.length} {attachments.length === 1 ? "file" : "files"}
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="grid gap-3 sm:grid-cols-2">
+    <IssueSection
+      title="Attachments"
+      metadata={`${attachments.length} ${attachments.length === 1 ? "file" : "files"}`}
+    >
+      <ul className="divide-y divide-border">
         {attachments.map((item) => (
-          <div
+          <li
             key={item.id}
-            className="flex min-w-0 items-center gap-2 rounded-lg border p-2"
+            className="flex min-h-[42px] min-w-0 items-center gap-2 py-1 pr-1"
           >
             {previewable(item.mimeType) ? (
               <Button
@@ -76,10 +67,9 @@ export function Attachments({ attachments }: { attachments: Attachment[] }) {
                 />
               </Button>
             ) : (
-              <File
-                aria-hidden
-                className="size-5 shrink-0 text-muted-foreground"
-              />
+              <span className="flex size-8 shrink-0 items-center justify-center">
+                <File aria-hidden className="size-5 text-muted-foreground" />
+              </span>
             )}
             <div className="flex min-w-0 flex-1 flex-col">
               <span
@@ -101,11 +91,11 @@ export function Attachments({ attachments }: { attachments: Attachment[] }) {
                 <Download />
               </a>
             </Button>
-          </div>
+          </li>
         ))}
-        <Lightbox attachment={active} close={() => setActive(undefined)} />
-      </CardContent>
-    </Card>
+      </ul>
+      <Lightbox attachment={active} close={() => setActive(undefined)} />
+    </IssueSection>
   )
 }
 
@@ -289,8 +279,8 @@ export function CommentsPanel({
           />
         ) : (
           <article className="flex min-w-0 items-start gap-3">
-            <UserAvatar user={comment.author} size="sm" className="mt-1" />
-            <div className="flex min-w-0 flex-1 flex-col gap-2 rounded-xl border bg-tray px-3 py-2">
+            <UserAvatar user={comment.author} size="sm" />
+            <div className="flex min-w-0 flex-1 flex-col gap-2">
               <div className="flex flex-wrap items-center gap-2">
                 <strong className="min-w-0 truncate text-xs font-medium">
                   {comment.author?.displayName ?? "Jira user"}
@@ -379,7 +369,10 @@ export function CommentsPanel({
       {query.isError && <Failure error={query.error} />}
       {query.data && !threads.length && <Nothing title="No comments yet" />}
       {threads.length > 0 && (
-        <ul aria-label="Comments" className="flex flex-col gap-4">
+        <ul
+          aria-label="Comments"
+          className="flex flex-col gap-4 divide-y divide-border [&>li:not(:last-child)]:pb-4"
+        >
           {threads.map(renderThread)}
         </ul>
       )}

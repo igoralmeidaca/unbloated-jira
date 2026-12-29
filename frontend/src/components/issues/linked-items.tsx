@@ -17,14 +17,13 @@ import {
 } from "@/components/ui/alert-dialog"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Empty, EmptyDescription } from "@/components/ui/empty"
-import { Separator } from "@/components/ui/separator"
 import { Spinner } from "@/components/ui/spinner"
 import { detailQuery, invalidateIssueLinks } from "@/hooks/use-data"
 import { api, issuePath } from "@/lib/api"
 import type { Issue, IssuePage } from "@/lib/types"
 import { StatusBadge } from "./issue-list"
+import { IssueSection } from "./issue-section"
 import { LinkWorkItems } from "./link-work-items"
 
 type LinkedRow = { issue: Issue; linkId?: string }
@@ -164,14 +163,11 @@ export function LinkedItems({
     add(`link:${inward}`, inward, link.inwardIssue, link.id)
   }
   return (
-    <Card>
-      <CardHeader>
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <CardTitle>Linked items</CardTitle>
-          <LinkWorkItems key={issue.key} issueKey={issue.key} />
-        </div>
-      </CardHeader>
-      <CardContent className="flex flex-col gap-4">
+    <IssueSection
+      title="Linked items"
+      action={<LinkWorkItems key={issue.key} issueKey={issue.key} />}
+    >
+      <div className="flex flex-col gap-4">
         {!groups.size && !next && (
           <Empty className="items-start p-0 text-left">
             <EmptyDescription>No linked items yet.</EmptyDescription>
@@ -182,51 +178,51 @@ export function LinkedItems({
             <h3 className="text-xs font-semibold tracking-wide text-muted-foreground">
               {label}
             </h3>
-            <div className="rounded-lg border">
-              {rows.map(({ issue: row, linkId }, i) => {
+            <ul className="divide-y divide-border">
+              {rows.map(({ issue: row, linkId }) => {
                 const prefetch = () =>
                   void client.prefetchQuery(
                     detailQuery(row.key, { trace: false })
                   )
                 return (
-                  <div key={linkId ? `${row.key}:${linkId}` : row.key}>
-                    {i > 0 && <Separator />}
-                    <div className="flex min-w-0 items-center gap-1">
-                      <Link
-                        to={`/issues/${encodeURIComponent(row.key)}`}
-                        className="flex min-w-0 flex-1 items-center gap-3 p-2.5 text-sm hover:bg-muted"
-                        onMouseEnter={prefetch}
-                        onFocus={prefetch}
+                  <li
+                    key={linkId ? `${row.key}:${linkId}` : row.key}
+                    className="flex min-w-0 items-center gap-1"
+                  >
+                    <Link
+                      to={`/issues/${encodeURIComponent(row.key)}`}
+                      className="-ml-2 flex min-w-0 flex-1 items-center gap-3 rounded-lg py-2.5 pr-2.5 pl-2 text-sm transition-colors hover:bg-muted focus-visible:bg-muted focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none"
+                      onMouseEnter={prefetch}
+                      onFocus={prefetch}
+                    >
+                      <Badge
+                        variant="issueKey"
+                        className="shrink-0 font-mono"
                       >
-                        <Badge
-                          variant="issueKey"
-                          className="shrink-0 font-mono"
-                        >
-                          {row.key}
-                        </Badge>
-                        <span className="flex-1 truncate">
-                          {row.fields?.summary ?? row.key}
-                        </span>
-                        {row.fields?.status && (
-                          <StatusBadge status={row.fields.status} />
-                        )}
-                        <ArrowUpRight className="size-4 shrink-0 text-muted-foreground" />
-                      </Link>
-                      {linkId && (
-                        <div className="pr-1">
-                          <UnlinkButton
-                            issueKey={issue.key}
-                            targetKey={row.key}
-                            linkId={linkId}
-                            relationship={label}
-                          />
-                        </div>
+                        {row.key}
+                      </Badge>
+                      <span className="flex-1 truncate">
+                        {row.fields?.summary ?? row.key}
+                      </span>
+                      {row.fields?.status && (
+                        <StatusBadge status={row.fields.status} />
                       )}
-                    </div>
-                  </div>
+                      <ArrowUpRight className="size-4 shrink-0 text-muted-foreground" />
+                    </Link>
+                    {linkId && (
+                      <div className="pr-1">
+                        <UnlinkButton
+                          issueKey={issue.key}
+                          targetKey={row.key}
+                          linkId={linkId}
+                          relationship={label}
+                        />
+                      </div>
+                    )}
+                  </li>
                 )
               })}
-            </div>
+            </ul>
           </section>
         ))}
         {load.isError && <Failure error={load.error} />}
@@ -241,7 +237,7 @@ export function LinkedItems({
             Load more children
           </Button>
         )}
-      </CardContent>
-    </Card>
+      </div>
+    </IssueSection>
   )
 }
