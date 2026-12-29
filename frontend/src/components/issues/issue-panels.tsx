@@ -6,7 +6,7 @@ import {
   Pencil,
   Trash2,
 } from "lucide-react"
-import { useId, useState, type ReactNode } from "react"
+import { useEffect, useId, useRef, useState, type ReactNode } from "react"
 import { toast } from "sonner"
 import { Failure, LoadingRows, Nothing, UserAvatar } from "@/components/common"
 import {
@@ -178,7 +178,10 @@ export function CommentsPanel({
     kind: "reply" | "edit"
     id: string
   }>()
-  const [newComposer, setNewComposer] = useState(0)
+  const [newCommentOpen, setNewCommentOpen] = useState(false)
+  const newCommentBar = useRef<HTMLDivElement>(null)
+  const newCommentTrigger = useRef<HTMLButtonElement>(null)
+  const restoreTriggerFocus = useRef(false)
   const [remove, setRemove] = useState<Comment>()
   const [uploads, setUploads] = useState<Attachment[]>([])
   const [postedReplies, setPostedReplies] = useState<
@@ -215,6 +218,66 @@ export function CommentsPanel({
   ]
   const commentMediaIds = { ...mediaIds, ...query.data?.mediaIds }
 
+  useEffect(() => {
+    function openWithShortcut(event: KeyboardEvent) {
+      if (
+        event.defaultPrevented ||
+        event.isComposing ||
+        event.repeat ||
+        event.altKey ||
+        event.ctrlKey ||
+        event.metaKey ||
+        event.key.toLowerCase() !== "m"
+      ) {
+        return
+      }
+
+      const target = event.target
+      if (
+        target instanceof HTMLElement &&
+        (target.isContentEditable ||
+          target.closest(
+            "input, textarea, select, [role=textbox], [role=combobox], [role=menu], [role=listbox]"
+          ))
+      ) {
+        return
+      }
+
+      const trigger = newCommentTrigger.current
+      if (
+        !trigger ||
+        document.querySelector(
+          "[data-state=open]:is([role=dialog], [role=alertdialog], [role=menu], [role=listbox])"
+        )
+      ) {
+        return
+      }
+
+      const { top, bottom } = trigger.getBoundingClientRect()
+      if (top < 0 || bottom > window.innerHeight) return
+
+      event.preventDefault()
+      setNewCommentOpen(true)
+    }
+
+    window.addEventListener("keydown", openWithShortcut)
+    return () => window.removeEventListener("keydown", openWithShortcut)
+  }, [])
+
+  useEffect(() => {
+    if (newCommentOpen) {
+      newCommentBar.current?.scrollIntoView({ block: "nearest" })
+    } else if (restoreTriggerFocus.current) {
+      restoreTriggerFocus.current = false
+      newCommentTrigger.current?.focus({ preventScroll: true })
+    }
+  }, [newCommentOpen])
+
+  function closeNewComment() {
+    restoreTriggerFocus.current = true
+    setNewCommentOpen(false)
+  }
+
   const mutation = useMutation({
     mutationFn: (command: CommentCommand): Promise<Comment | void> => {
       if (command.kind === "remove")
@@ -230,8 +293,9 @@ export function CommentsPanel({
     },
     onSuccess: (comment, command) => {
       if (command.kind === "new") {
-        setNewComposer((previous) => previous + 1)
+        closeNewComment()
         setPage(0)
+        toast.success("Comment posted")
       }
       if (command.kind === "reply" || command.kind === "edit")
         setComposer(undefined)
@@ -380,13 +444,6 @@ export function CommentsPanel({
 
   return (
     <div className="flex flex-col gap-5">
-      <CommentEditor
-        key={newComposer}
-        {...editorProps}
-        label="Add a comment"
-        action="Post comment"
-        onSubmit={(body) => mutation.mutate({ kind: "new", body })}
-      />
       {query.isPending && <LoadingRows count={3} />}
       {query.isError && <Failure error={query.error} />}
       {query.data && !threads.length && <Nothing title="No comments yet" />}
@@ -433,6 +490,40 @@ export function CommentsPanel({
           </Button>
         </div>
       )}
+      <div
+        ref={newCommentBar}
+        hidden={Boolean(composer)}
+        className="sticky bottom-0 z-20 bg-background pt-3 pb-4"
+      >
+        {newCommentOpen ? (
+          <div className="max-h-[min(36rem,calc(100svh-2rem))] overflow-y-auto rounded-2xl border bg-card p-3 shadow-sm">
+            <CommentEditor
+              {...editorProps}
+              label="Add a comment"
+              action="Post comment"
+              onCancel={closeNewComment}
+              onSubmit={(body) => mutation.mutate({ kind: "new", body })}
+            />
+          </div>
+        ) : !composer ? (
+          <Button
+            ref={newCommentTrigger}
+            type="button"
+            variant="outline"
+            aria-keyshortcuts="M"
+            className="h-11 w-full justify-between rounded-xl bg-card px-3 shadow-sm dark:bg-card"
+            onClick={() => setNewCommentOpen(true)}
+          >
+            Add a comment
+            <kbd
+              aria-hidden="true"
+              className="rounded-md border bg-muted px-1.5 py-0.5 font-mono text-xs text-muted-foreground"
+            >
+              M
+            </kbd>
+          </Button>
+        ) : null}
+      </div>
       <AlertDialog
         open={Boolean(remove)}
         onOpenChange={(open) => !open && setRemove(undefined)}

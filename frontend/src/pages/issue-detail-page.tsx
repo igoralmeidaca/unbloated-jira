@@ -386,23 +386,22 @@ function IssueContent({
             description === undefined && (
               <Button
                 variant="ghost"
-                size="sm"
+                size="icon-sm"
+                aria-label="Edit description"
+                title="Edit description"
                 onClick={() => setDescription(toMarkdown(fields.description))}
               >
-                <Pencil data-icon="inline-start" />
-                Edit
+                <Pencil />
               </Button>
             )
           }
         >
           {description === undefined ? (
-            <div className="[&_.adf>:where(p,h1,h2,h3,h4,h5,h6,ul,ol,blockquote)]:max-w-[70ch]">
-              <ADF
-                document={fields.description}
-                attachments={fields.attachment}
-                mediaIds={detail.mediaIds}
-              />
-            </div>
+            <ADF
+              document={fields.description}
+              attachments={fields.attachment}
+              mediaIds={detail.mediaIds}
+            />
           ) : (
             <form
               onSubmit={(event) => {
@@ -460,17 +459,17 @@ function IssueContent({
           <TabsList
             variant="line"
             aria-label="Issue discussion and history"
-            className="justify-start gap-4 p-0"
+            className="w-full justify-start gap-4 border-b p-0"
           >
             <TabsTrigger
               value="comments"
-              className="flex-none rounded-none px-0 text-muted-foreground group-data-horizontal/tabs:after:bottom-0 focus-visible:ring-0 focus-visible:outline-hidden focus-visible:after:bg-ring focus-visible:after:opacity-100"
+              className="flex-none rounded-none px-0 text-muted-foreground group-data-horizontal/tabs:after:-bottom-[2.5px] focus-visible:ring-0 focus-visible:outline-hidden focus-visible:after:bg-ring focus-visible:after:opacity-100"
             >
               Comments
             </TabsTrigger>
             <TabsTrigger
               value="activity"
-              className="flex-none rounded-none px-0 text-muted-foreground group-data-horizontal/tabs:after:bottom-0 focus-visible:ring-0 focus-visible:outline-hidden focus-visible:after:bg-ring focus-visible:after:opacity-100"
+              className="flex-none rounded-none px-0 text-muted-foreground group-data-horizontal/tabs:after:-bottom-[2.5px] focus-visible:ring-0 focus-visible:outline-hidden focus-visible:after:bg-ring focus-visible:after:opacity-100"
             >
               Activity
             </TabsTrigger>
