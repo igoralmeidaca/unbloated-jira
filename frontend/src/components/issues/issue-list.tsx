@@ -2,10 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query"
 import {
   ArrowDown,
   ArrowUp,
-  CheckCircle2,
   ChevronDown,
-  Circle,
-  CircleDot,
   Minus,
   ChevronsUpDown,
   Settings,
@@ -49,8 +46,10 @@ import {
 import {
   IssueTypeLabel,
   priorityRank,
+  StatusIcon,
   statusTone,
   toneText,
+  transitionLabel,
 } from "./issue-tones"
 import { Nothing, SearchBox, UserAvatar } from "@/components/common"
 import { detailQuery, transitionQuery, useTransition } from "@/hooks/use-data"
@@ -59,34 +58,6 @@ import { cn, relativeTime } from "@/lib/utils"
 
 import { hasTransitionFields, TransitionFields } from "./transition-fields"
 
-function StatusIcon({
-  status,
-  useJiraIcon,
-}: {
-  status?: Status
-  useJiraIcon?: boolean
-}) {
-  const tone = statusTone(status?.name, status?.statusCategory)
-  const [failedUrl, setFailedUrl] = useState<string>()
-  const iconUrl = status?.iconUrl
-  if (useJiraIcon && iconUrl?.startsWith("https://") && failedUrl !== iconUrl) {
-    return (
-      <img
-        src={`/api/jira/avatar?url=${encodeURIComponent(iconUrl)}`}
-        alt=""
-        data-icon="inline-start"
-        className="size-3 shrink-0 object-contain"
-        onError={() => setFailedUrl(iconUrl)}
-      />
-    )
-  }
-  const Icon =
-    tone === "green" ? CheckCircle2 : tone === "gray" ? Circle : CircleDot
-  return (
-    <Icon data-icon="inline-start" className={cn("shrink-0", toneText[tone])} />
-  )
-}
-
 export function StatusBadge({
   status,
   compact,
@@ -94,14 +65,14 @@ export function StatusBadge({
   status?: Status
   compact?: boolean
 }) {
-  const tone = statusTone(status?.name, status?.statusCategory)
+  const tone = statusTone(status)
   const name = status?.name ?? "No status"
   return (
     <Badge
-      variant={tone}
+      variant={tone ?? "gray"}
       className={cn("max-w-full", compact && "min-w-0 shrink justify-start")}
     >
-      <StatusIcon status={status} useJiraIcon={compact} />
+      <StatusIcon tone={tone} />
       <span className="min-w-0 truncate" title={name}>
         {name}
       </span>
@@ -126,6 +97,7 @@ export function StatusMenu({
     enabled: open && transitions === undefined,
   })
   const available = transitions ?? query.data
+  const statusName = issue.fields.status?.name ?? "No status"
   return (
     <>
       <DropdownMenu open={open} onOpenChange={setOpen}>
@@ -139,7 +111,11 @@ export function StatusMenu({
             }
             size={compact ? "default" : "sm"}
             disabled={change.isPending}
-            aria-label={`Change status for ${issue.key}`}
+            aria-label={
+              change.isPending
+                ? `Updating status for ${issue.key}`
+                : `Change status for ${issue.key}, current status: ${statusName}`
+            }
           >
             {change.isPending ? (
               <Spinner data-icon="inline-start" />
@@ -149,22 +125,24 @@ export function StatusMenu({
             <ChevronDown data-icon="inline-end" />
           </Button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="start">
+        <DropdownMenuContent
+          align="start"
+          className="max-w-[min(20rem,var(--radix-dropdown-menu-content-available-width))]"
+        >
           <DropdownMenuGroup>
             {available?.map((transition) => (
               <DropdownMenuItem
                 key={transition.id}
+                className="items-start"
                 onSelect={() => {
                   if (hasTransitionFields(transition)) setRequired(transition)
                   else change.mutate({ key: issue.key, transition })
                 }}
               >
-                {compact ? (
-                  <StatusIcon status={transition.to} useJiraIcon />
-                ) : (
-                  <CircleDot />
-                )}
-                {transition.name}
+                <StatusIcon tone={statusTone(transition.to)} className="mt-0.5" />
+                <span className="min-w-0 wrap-anywhere">
+                  {transitionLabel(transition)}
+                </span>
               </DropdownMenuItem>
             ))}
             {!available && query.isPending && (
@@ -779,16 +757,6 @@ export function IssueTable({
             statusGroups &&
             statusGroups.map((group) => {
               const collapsed = collapsedGroups.has(group.label)
-              const tone = statusTone(
-                group.status?.name,
-                group.status?.statusCategory
-              )
-              const StatusIcon =
-                tone === "green"
-                  ? CheckCircle2
-                  : tone === "gray"
-                    ? Circle
-                    : CircleDot
               return (
                 <Fragment key={group.label}>
                   <TableRow className="bg-tray/70 hover:bg-tray/70">
@@ -809,7 +777,8 @@ export function IssueTable({
                           )}
                         />
                         <StatusIcon
-                          className={cn("size-3.5 shrink-0", toneText[tone])}
+                          tone={statusTone(group.status)}
+                          className="size-3.5"
                         />
                         <span className="truncate">{group.label}</span>
                         <span className="text-xs font-normal text-subtle-foreground tabular-nums">

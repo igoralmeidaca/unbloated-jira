@@ -1,6 +1,12 @@
 import { usePreferences } from "@/hooks/use-preferences"
 import { usePageTitle } from "@/hooks/use-page-title"
-import { statusTone, toneDot } from "@/components/issues/issue-tones"
+import {
+  StatusIcon,
+  statusCategoryTone,
+  statusTone,
+  transitionLabel,
+  type StatusTone,
+} from "@/components/issues/issue-tones"
 import { Pin } from "lucide-react"
 import {
   DndContext,
@@ -66,7 +72,12 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { Switch } from "@/components/ui/switch"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { api } from "@/lib/api"
-import { detailQuery, transitionQuery, useTransition } from "@/hooks/use-data"
+import {
+  detailQuery,
+  metaQuery,
+  transitionQuery,
+  useTransition,
+} from "@/hooks/use-data"
 import type {
   Board,
   BoardWorkspace,
@@ -287,15 +298,26 @@ function Ticket({ issue }: { issue: Issue }) {
   )
 }
 
+function columnStatusTone(
+  column: Column,
+  statusTones: ReadonlyMap<string, StatusTone | undefined>
+) {
+  const [first, ...rest] = column.statuses ?? []
+  const tone = first && statusTones.get(first.id)
+  if (tone && rest.every(({ id }) => statusTones.get(id) === tone)) return tone
+}
+
 function BoardColumn({
   id,
   column,
   issues,
+  tone,
   unmapped,
 }: {
   id: string
   column: Column
   issues: Issue[]
+  tone?: StatusTone
   unmapped?: boolean
 }) {
   const { setNodeRef, isOver } = useDroppable({ id, disabled: unmapped })
@@ -309,18 +331,7 @@ function BoardColumn({
     >
       <h2 className="flex items-center justify-between gap-2 text-sm font-semibold">
         <span className="flex min-w-0 items-center gap-2">
-          <span
-            aria-hidden
-            className={cn(
-              "size-2 shrink-0 rounded-full",
-              toneDot[
-                statusTone(
-                  column.name,
-                  issues[0]?.fields.status?.statusCategory
-                )
-              ]
-            )}
-          />
+          <StatusIcon tone={tone} className="size-3.5" />
           <span className="truncate">{column.name}</span>
         </span>
         <Badge variant="secondary">{issues.length}</Badge>
@@ -344,6 +355,13 @@ function Workspace({ boardId }: { boardId: string }) {
   const [debounced, setDebounced] = useState("")
   const { preferences, save } = usePreferences()
   const mode = preferences.data?.boardViews[boardId] ?? "list"
+  const meta = useQuery({ ...metaQuery, enabled: mode === "kanban" })
+  const statusTones = new Map(
+    meta.data?.statuses?.map(({ id, statusCategory }) => [
+      id,
+      statusCategoryTone(statusCategory?.key),
+    ])
+  )
   const [tokens, setTokens] = useState<(string | undefined)[]>([undefined])
   const [choose, setChoose] = useState<{
     key: string
@@ -569,6 +587,7 @@ function Workspace({ boardId }: { boardId: string }) {
                   key={index}
                   id={String(index)}
                   column={column}
+                  tone={columnStatusTone(column, statusTones)}
                   issues={
                     data?.issues.filter((issue) =>
                       column.statuses?.some(
@@ -608,12 +627,16 @@ function Workspace({ boardId }: { boardId: string }) {
               <Button
                 variant="outline"
                 key={item.id}
+                className="h-auto min-h-8 items-start py-1.5 text-left whitespace-normal"
                 onClick={() => {
                   setChoose(undefined)
                   selectTransition(choose.key, item)
                 }}
               >
-                {item.name} · {item.to.name}
+                <StatusIcon tone={statusTone(item.to)} className="mt-0.5" />
+                <span className="min-w-0 wrap-anywhere">
+                  {transitionLabel(item)}
+                </span>
               </Button>
             ))}
           </div>

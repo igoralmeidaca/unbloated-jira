@@ -17,7 +17,6 @@ import type {
   IssueLinkType,
   IssuePage,
   Meta,
-  Status,
   Templates,
   Transition,
   Viewer,
@@ -232,7 +231,7 @@ export function useTransition() {
               ...issue,
               fields: {
                 ...issue.fields,
-                status: { ...issue.fields.status, ...transition.to } as Status,
+                status: transition.to,
               },
             }
           : issue

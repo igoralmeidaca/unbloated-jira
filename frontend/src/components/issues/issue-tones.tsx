@@ -1,8 +1,20 @@
-import { Bookmark, Bug, Circle, ListTree, SquareCheck, Zap } from "lucide-react"
+import {
+  Bookmark,
+  Bug,
+  CheckCircle2,
+  Circle,
+  CircleDashed,
+  CircleDot,
+  ListTree,
+  SquareCheck,
+  Zap,
+} from "lucide-react"
 import { Badge } from "@/components/ui/badge"
-import type { Status } from "@/lib/types"
+import type { Status, Transition } from "@/lib/types"
+import { cn } from "@/lib/utils"
 
 export type Tone = "green" | "amber" | "red" | "blue" | "violet" | "gray"
+export type StatusTone = Exclude<Tone, "blue">
 
 export const toneText: Record<Tone, string> = {
   green: "text-tone-green-foreground",
@@ -21,20 +33,52 @@ export const toneDot: Record<Tone, string> = {
   gray: "bg-subtle-foreground",
 }
 
-export function statusTone(
-  name = "",
-  category?: Status["statusCategory"]
-): Tone {
+export function statusCategoryTone(key?: string): StatusTone | undefined {
+  if (key === "new") return "gray"
+  if (key === "indeterminate") return "amber"
+  if (key === "done") return "green"
+}
+
+export function statusTone(status?: Status): StatusTone | undefined {
+  if (!status) return
+  if (status.statusCategory?.key)
+    return statusCategoryTone(status.statusCategory.key)
+
+  const { name } = status
   if (/block|\bhold\b|reject/i.test(name)) return "red"
   if (/review|\bqa\b|test/i.test(name)) return "violet"
-  if (
-    category?.key === "done" ||
-    /^(done|closed|resolved|complete[d]?)$/i.test(name)
+  if (/^(done|closed|resolved|complete[d]?)$/i.test(name)) return "green"
+  if (/in progress/i.test(name)) return "amber"
+  if (/^(open|to do|todo|new)$/i.test(name)) return "gray"
+}
+
+const statusIcons = {
+  gray: Circle,
+  green: CheckCircle2,
+  amber: CircleDot,
+  violet: CircleDot,
+  red: CircleDot,
+} satisfies Record<StatusTone, typeof Circle>
+
+export function StatusIcon({
+  tone,
+  className,
+}: {
+  tone?: StatusTone
+  className?: string
+}) {
+  const Icon = tone ? statusIcons[tone] : CircleDashed
+  return (
+    <Icon
+      aria-hidden="true"
+      data-icon="inline-start"
+      className={cn("shrink-0", toneText[tone ?? "gray"], className)}
+    />
   )
-    return "green"
-  if (category?.key === "indeterminate" || /in progress/i.test(name))
-    return "amber"
-  return "gray"
+}
+
+export function transitionLabel({ name, to }: Transition) {
+  return name === to.name ? name : `${name} · ${to.name}`
 }
 
 export function priorityRank(name = "") {
