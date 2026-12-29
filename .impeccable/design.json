@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-29T08:20:34+00:00",
+  "title": "Design System for the Signed-Out Workspace",
+  "extensions": {
+    "breakpoints": [
+      {
+        "name": "sm",
+        "value": "640px"
+      },
+      {
+        "name": "lg",
+        "value": "1024px"
+      },
+      {
+        "name": "xl",
+        "value": "1280px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Workspace button",
+      "kind": "button",
+      "description": "Submit sign-in or registration.",
+      "html": "<button class=\"ds-submit\">Sign in</button>",
+      "css": ".ds-submit{height:44px;padding:0 12px;border:0;border-radius:8px;background:var(--tone-violet-foreground);color:var(--background);font:500 14px var(--font-sans)}.ds-submit:hover{background:color-mix(in srgb,var(--tone-violet-foreground) 90%,transparent)}.ds-submit:active{translate:0 1px}.ds-submit:focus-visible{outline:2px solid var(--ring);outline-offset:2px}",
+      "refersTo": "workspace-button"
+    },
+    {
+      "name": "Workspace input",
+      "kind": "input",
+      "description": "Workspace credentials with a visible field boundary.",
+      "html": "<label class=\"ds-label\">Email<input class=\"ds-input\" type=\"email\" autocomplete=\"username\"></label>",
+      "css": ".ds-label{display:grid;gap:4px;color:var(--foreground);font:500 14px var(--font-sans)}.ds-input{box-sizing:border-box;height:44px;border:1px solid color-mix(in oklab,var(--muted-foreground) 75%,transparent);border-radius:8px;background:var(--background);color:var(--foreground);padding:0 10px}.ds-input:focus-visible{outline:2px solid var(--ring);outline-offset:2px}",
+      "refersTo": "workspace-input"
+    },
+    {
+      "name": "Workspace text action",
+      "kind": "button",
+      "description": "Switch forms or open recovery help.",
+      "html": "<button class=\"ds-text-action\">Create an account</button>",
+      "css": ".ds-text-action{height:44px;border:0;background:transparent;color:var(--tone-violet-foreground);font:500 14px var(--font-sans);text-underline-offset:4px}.ds-text-action:hover{text-decoration:underline}.ds-text-action:focus-visible{outline:2px solid var(--ring);outline-offset:2px}"
+    },
+    {
+      "name": "Issue status",
+      "kind": "chip",
+      "description": "Read-only issue state with a text label.",
+      "html": "<span class=\"ds-status\">In Progress</span>",
+      "css": ".ds-status{display:inline-flex;align-items:center;height:20px;border-radius:6px;padding:0 8px;background:var(--tone-violet);color:var(--tone-violet-foreground);font:500 12px var(--font-sans)}",
+      "refersTo": "issue-status"
+    },
+    {
+      "name": "Sample issue heading",
+      "kind": "custom",
+      "description": "Identify the synthetic issue next to the access form.",
+      "html": "<header class=\"ds-sample\"><span>Sample issue</span><code>PLAT-218</code></header>",
+      "css": ".ds-sample{display:flex;justify-content:space-between;align-items:baseline;gap:16px;border-bottom:1px solid var(--border);padding-bottom:12px;color:var(--foreground);font:600 14px var(--font-sans)}.ds-sample code{color:var(--tone-violet-foreground);font:400 14px var(--font-mono)}"
+    }
+  ],
+  "narrative": {
+    "overview": "The signed-out page gives Jira contributors a direct way to access the workspace and a sample of the issue detail they\u2019ll use inside it. The masthead, form, issue fields, and activity share a grid and use rules to indicate where one section ends and the next begins."
+  }
+}
