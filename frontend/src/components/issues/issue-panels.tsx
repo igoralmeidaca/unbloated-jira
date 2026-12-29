@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import {
   Download,
-  File,
+  FileText,
   MessageSquareReply,
   Pencil,
   Trash2,
@@ -19,18 +19,22 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
+import {
+  Attachment as AttachmentTile,
+  AttachmentAction,
+  AttachmentActions,
+  AttachmentContent,
+  AttachmentDescription,
+  AttachmentMedia,
+  AttachmentTitle,
+  AttachmentTrigger,
+} from "@/components/ui/attachment"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { api, attachmentPath, issuePath } from "@/lib/api"
 import { activityQueryKey, detailQuery } from "@/hooks/use-data"
 import { usePreferences } from "@/hooks/use-preferences"
-import type {
-  Activity,
-  Attachment,
-  Comment,
-  JiraUser,
-  Node,
-} from "@/lib/types"
+import type { Activity, Attachment, Comment, JiraUser, Node } from "@/lib/types"
 import { cn, relativeTime } from "@/lib/utils"
 import { ADF } from "./adf"
 
@@ -46,53 +50,64 @@ export function Attachments({ attachments }: { attachments: Attachment[] }) {
       title="Attachments"
       metadata={`${attachments.length} ${attachments.length === 1 ? "file" : "files"}`}
     >
-      <ul className="divide-y divide-border">
-        {attachments.map((item) => (
-          <li
-            key={item.id}
-            className="flex min-h-[42px] min-w-0 items-center gap-2 py-1 pr-1"
-          >
-            {previewable(item.mimeType) ? (
-              <Button
-                variant="ghost"
-                size="icon"
-                aria-label={`Preview ${item.filename}`}
-                onClick={() => setActive(item)}
-              >
-                <img
-                  className="size-full rounded object-cover"
-                  loading="lazy"
-                  src={attachmentPath(item.id, "?thumbnail=true")}
-                  alt=""
-                />
-              </Button>
-            ) : (
-              <span className="flex size-8 shrink-0 items-center justify-center">
-                <File aria-hidden className="size-5 text-muted-foreground" />
-              </span>
-            )}
-            <div className="flex min-w-0 flex-1 flex-col">
-              <span
-                className="truncate text-sm font-medium"
-                title={item.filename}
-              >
-                {item.filename}
-              </span>
-              <span className="text-xs text-muted-foreground">
-                {Math.round(item.size / 1024).toLocaleString()} KB
-              </span>
-            </div>
-            <Button asChild size="icon-sm" variant="ghost">
-              <a
-                href={attachmentPath(item.id, "?download=true")}
-                download={item.filename}
-                aria-label={`Download ${item.filename}`}
-              >
-                <Download />
-              </a>
-            </Button>
-          </li>
-        ))}
+      <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,15rem),1fr))] gap-3">
+        {attachments.map((item) => {
+          const image = previewable(item.mimeType)
+          const extensionIndex = item.filename.lastIndexOf(".")
+          const type =
+            extensionIndex > 0 && extensionIndex < item.filename.length - 1
+              ? item.filename.slice(extensionIndex + 1).toUpperCase()
+              : "File"
+          const size =
+            item.size >= 1024 * 1024
+              ? `${(item.size / (1024 * 1024)).toLocaleString(undefined, { maximumFractionDigits: 1 })} MB`
+              : `${Math.ceil(item.size / 1024).toLocaleString()} KB`
+
+          return (
+            <li key={item.id} className="min-w-0">
+              <AttachmentTile className="w-full min-w-0 flex-nowrap">
+                <AttachmentMedia variant={image ? "image" : "icon"}>
+                  {image ? (
+                    <img
+                      loading="lazy"
+                      src={attachmentPath(item.id, "?thumbnail=true")}
+                      alt=""
+                    />
+                  ) : (
+                    <FileText aria-hidden />
+                  )}
+                </AttachmentMedia>
+                <AttachmentContent>
+                  <AttachmentTitle title={item.filename}>
+                    {item.filename}
+                  </AttachmentTitle>
+                  <AttachmentDescription>
+                    {type} · {size}
+                  </AttachmentDescription>
+                </AttachmentContent>
+                {image && (
+                  <AttachmentTrigger
+                    className="rounded-2xl focus-visible:ring-2 focus-visible:ring-ring"
+                    aria-label={`Preview ${item.filename}`}
+                    title={item.filename}
+                    onClick={() => setActive(item)}
+                  />
+                )}
+                <AttachmentActions>
+                  <AttachmentAction asChild>
+                    <a
+                      href={attachmentPath(item.id, "?download=true")}
+                      download={item.filename}
+                      aria-label={`Download ${item.filename}`}
+                    >
+                      <Download />
+                    </a>
+                  </AttachmentAction>
+                </AttachmentActions>
+              </AttachmentTile>
+            </li>
+          )
+        })}
       </ul>
       <Lightbox attachment={active} close={() => setActive(undefined)} />
     </IssueSection>
@@ -155,6 +170,9 @@ export function CommentsPanel({
   attachments?: Attachment[]
   mediaIds?: Record<string, string>
 }) {
+  const { preferences } = usePreferences()
+  const animate =
+    !preferences.isPending && preferences.data?.beamAnimations !== false
   const [page, setPage] = useState(0)
   const [composer, setComposer] = useState<{
     kind: "reply" | "edit"
@@ -256,7 +274,10 @@ export function CommentsPanel({
     },
   }
 
-  function renderThread({ comment, replies }: CommentThread): ReactNode {
+  function renderThread(
+    { comment, replies }: CommentThread,
+    connector?: ReactNode
+  ): ReactNode {
     const id = String(comment.id)
     const parentId = String(comment.parentId ?? "").trim()
     const orphaned =
@@ -266,7 +287,8 @@ export function CommentsPanel({
       currentUser.accountId &&
       currentUser.accountId === comment.author?.accountId
     return (
-      <li key={id} className="flex min-w-0 flex-col gap-3">
+      <li key={id} className="relative flex min-w-0 flex-col gap-3">
+        {connector}
         {active === "edit" ? (
           <CommentEditor
             key={`edit-${id}`}
@@ -332,10 +354,10 @@ export function CommentsPanel({
           </article>
         )}
         {(replies.length > 0 || active === "reply") && (
-          <div className="ml-3 flex min-w-0 flex-col gap-3 border-l pl-3 sm:ml-4 sm:pl-4">
+          <div className="ml-6 flex min-w-0 flex-col gap-3 sm:ml-9">
             {replies.length > 0 && (
               <ul aria-label="Replies" className="flex flex-col gap-3">
-                {replies.map(renderThread)}
+                {replies.map((reply) => renderThread(reply))}
               </ul>
             )}
             {active === "reply" && (
@@ -369,11 +391,20 @@ export function CommentsPanel({
       {query.isError && <Failure error={query.error} />}
       {query.data && !threads.length && <Nothing title="No comments yet" />}
       {threads.length > 0 && (
-        <ul
-          aria-label="Comments"
-          className="flex flex-col gap-4 divide-y divide-border [&>li:not(:last-child)]:pb-4"
-        >
-          {threads.map(renderThread)}
+        <ul aria-label="Comments" className="flex flex-col gap-6">
+          {threads.map((thread, index) =>
+            renderThread(
+              thread,
+              index < threads.length - 1 && (
+                <ActivityBeam
+                  index={index}
+                  count={threads.length - 1}
+                  single={false}
+                  animate={animate}
+                />
+              )
+            )
+          )}
         </ul>
       )}
       {query.data && (page > 0 || page + size < query.data.total) && (

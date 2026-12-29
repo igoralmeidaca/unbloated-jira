@@ -16,7 +16,7 @@ export function IssueSection({
   return (
     <section
       aria-labelledby={headingId}
-      className="flex min-w-0 flex-col gap-3 border-t pt-[18px] pb-[22px] text-sm"
+      className="flex min-w-0 flex-col gap-3 py-5 text-sm"
     >
       <header className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-baseline gap-2">

@@ -271,7 +271,7 @@ function IssueContent({
   return (
     <div className="grid min-w-0 items-start gap-4 lg:gap-8 lg:grid-cols-[minmax(0,1fr)_300px] xl:grid-cols-[minmax(0,1fr)_320px]">
       <div className="flex min-w-0 flex-col">
-        <header className="flex min-w-0 flex-col gap-3 pb-6">
+        <header className="flex min-w-0 flex-col gap-3 pb-2">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <Button type="button" variant="ghost" size="xs" onClick={goBack}>
               <ArrowLeft data-icon="inline-start" />
@@ -302,10 +302,6 @@ function IssueContent({
                   </a>
                 </Button>
               )}
-              <Separator
-                orientation="vertical"
-                className="mx-1 h-4 self-center"
-              />
               <Button
                 variant="ghost"
                 size="xs"
@@ -323,6 +319,7 @@ function IssueContent({
               </Button>
             </div>
           </div>
+          <Separator />
           {summary === undefined ? (
             <div className="flex min-w-0 items-start gap-2">
               <h1 className="min-w-0 text-2xl font-semibold tracking-tight wrap-break-word">
@@ -459,41 +456,39 @@ function IssueContent({
           children={detail.children}
           token={detail.childrenNextPageToken}
         />
-        <IssueSection title="Discussion and history">
-          <Tabs value={tab} onValueChange={setTab} className="gap-3.5">
-            <TabsList
-              variant="line"
-              aria-label="Issue discussion and history"
-              className="w-full justify-start gap-4 border-b p-0"
+        <Tabs value={tab} onValueChange={setTab} className="gap-3.5 pt-4 pb-5">
+          <TabsList
+            variant="line"
+            aria-label="Issue discussion and history"
+            className="justify-start gap-4 p-0"
+          >
+            <TabsTrigger
+              value="comments"
+              className="flex-none rounded-none px-0 text-muted-foreground group-data-horizontal/tabs:after:bottom-0 focus-visible:ring-0 focus-visible:outline-hidden focus-visible:after:bg-ring focus-visible:after:opacity-100"
             >
-              <TabsTrigger
-                value="comments"
-                className="flex-none rounded-none px-0 text-muted-foreground group-data-horizontal/tabs:after:-bottom-[2.5px]"
-              >
-                Comments
-              </TabsTrigger>
-              <TabsTrigger
-                value="activity"
-                className="flex-none rounded-none px-0 text-muted-foreground group-data-horizontal/tabs:after:-bottom-[2.5px]"
-              >
-                Activity
-              </TabsTrigger>
-            </TabsList>
-            <TabsContent value="comments">
-              {tab === "comments" && (
-                <CommentsPanel
-                  issueKey={issue.key}
-                  currentUser={currentUser}
-                  attachments={fields.attachment}
-                  mediaIds={detail.mediaIds}
-                />
-              )}
-            </TabsContent>
-            <TabsContent value="activity">
-              {tab === "activity" && <ActivityPanel issueKey={issue.key} />}
-            </TabsContent>
-          </Tabs>
-        </IssueSection>
+              Comments
+            </TabsTrigger>
+            <TabsTrigger
+              value="activity"
+              className="flex-none rounded-none px-0 text-muted-foreground group-data-horizontal/tabs:after:bottom-0 focus-visible:ring-0 focus-visible:outline-hidden focus-visible:after:bg-ring focus-visible:after:opacity-100"
+            >
+              Activity
+            </TabsTrigger>
+          </TabsList>
+          <TabsContent value="comments">
+            {tab === "comments" && (
+              <CommentsPanel
+                issueKey={issue.key}
+                currentUser={currentUser}
+                attachments={fields.attachment}
+                mediaIds={detail.mediaIds}
+              />
+            )}
+          </TabsContent>
+          <TabsContent value="activity">
+            {tab === "activity" && <ActivityPanel issueKey={issue.key} />}
+          </TabsContent>
+        </Tabs>
       </div>
       <aside
         className={cn(

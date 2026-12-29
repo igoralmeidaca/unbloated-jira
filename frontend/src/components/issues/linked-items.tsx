@@ -178,7 +178,7 @@ export function LinkedItems({
             <h3 className="text-xs font-semibold tracking-wide text-muted-foreground">
               {label}
             </h3>
-            <ul className="divide-y divide-border">
+            <ul className="flex flex-col gap-1">
               {rows.map(({ issue: row, linkId }) => {
                 const prefetch = () =>
                   void client.prefetchQuery(
