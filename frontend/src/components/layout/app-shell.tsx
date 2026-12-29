@@ -1,5 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import {
+  Bookmark,
   ChevronDown,
   Clock,
   Columns3,
@@ -9,6 +10,7 @@ import {
   Monitor,
   Moon,
   Pin,
+  Plug,
   Search,
   Settings2,
   Sun,
@@ -17,12 +19,14 @@ import { useTheme } from "next-themes"
 import { useEffect, useLayoutEffect, useState } from "react"
 import {
   Link,
+  matchPath,
   Navigate,
   Outlet,
   useLocation,
   useNavigate,
 } from "react-router-dom"
 import { toast } from "sonner"
+import { Alert, AlertTitle } from "@/components/ui/alert"
 import {
   Breadcrumb,
   BreadcrumbItem,
@@ -52,9 +56,11 @@ import {
   SidebarMenuButton,
   SidebarMenuItem,
   SidebarProvider,
+  SidebarSeparator,
   SidebarTrigger,
   useSidebar,
 } from "@/components/ui/sidebar"
+import { Skeleton } from "@/components/ui/skeleton"
 import { Brand, Failure, LoadingRows, UserAvatar } from "@/components/common"
 import { CommandSearch } from "./command-search"
 import { RequestSpansMenu } from "./request-spans"
@@ -63,21 +69,41 @@ import { api } from "@/lib/api"
 import { syncTraceRoute } from "@/lib/trace"
 import type { Viewer } from "@/lib/types"
 
-const navigation = [
+const workLogs = { to: "/work-logs", label: "Work logs", Icon: Clock }
+const settings = { to: "/settings", label: "Settings" }
+const jiraSetupPath = "/settings?tab=connections&onboarding=1"
+const savedFiltersPath = "/settings?tab=filters"
+const workspaceNavigation = [
   { to: "/", label: "Dashboard", Icon: LayoutDashboard },
   { to: "/issues", label: "Issues", Icon: ListChecks },
   { to: "/boards", label: "Boards", Icon: Columns3 },
-  { to: "/work-logs", label: "Work logs", Icon: Clock },
-  { to: "/settings", label: "Settings", Icon: Settings2 },
+  workLogs,
 ]
+const navigation = [...workspaceNavigation, settings]
 
 function AppSidebar({ viewer }: { viewer: Viewer }) {
-  const filters = useQuery(filtersQuery)
+  const filters = useQuery({ ...filtersQuery, enabled: viewer.jiraConfigured })
   const client = useQueryClient()
-  const location = useLocation()
+  const { pathname, search } = useLocation()
   const navigate = useNavigate()
-  const { setOpenMobile } = useSidebar()
+  const { isMobile, open, openMobile, setOpenMobile } = useSidebar()
+  const params = new URLSearchParams(search)
+  const filterId = matchPath("/issues", pathname) ? params.get("filter") : null
+  const inSettings = Boolean(matchPath("/settings", pathname))
+  const settingsTab = inSettings ? params.get("tab") : null
+  const onConnections =
+    inSettings &&
+    (!settingsTab || settingsTab === "connections" || settingsTab === "jira")
+  const onSetup = !viewer.jiraConfigured && onConnections
+  const onSavedFilters = viewer.jiraConfigured && settingsTab === "filters"
   const pinned = filters.data?.filters.filter((filter) => filter.pinned) ?? []
+  const activePin = pinned.find((filter) => filter.id === filterId)
+  const destinations = viewer.jiraConfigured ? workspaceNavigation : [workLogs]
+
+  function closeMobileSidebar() {
+    setOpenMobile(false)
+  }
+
   async function logout() {
     try {
       await api("/auth/logout", "POST")
@@ -91,44 +117,120 @@ function AppSidebar({ viewer }: { viewer: Viewer }) {
   }
   return (
     <Sidebar variant="inset">
-      <SidebarHeader className="px-3 pt-4 pb-3">
-        <Link to="/" onClick={() => setOpenMobile(false)}>
+      <SidebarHeader className="px-3 pt-4 pb-3 max-md:pr-16">
+        {viewer.jiraConfigured ? (
+          <Link
+            to="/"
+            aria-label="Unbloated Jira dashboard"
+            onClick={closeMobileSidebar}
+          >
+            <Brand />
+          </Link>
+        ) : (
           <Brand />
-        </Link>
+        )}
       </SidebarHeader>
-      <SidebarContent>
+      <SidebarContent role="navigation" aria-label="Workspace">
         <SidebarGroup>
           <SidebarGroupLabel>Workspace</SidebarGroupLabel>
           <SidebarMenu>
-            {navigation.map(({ to, Icon, label }) => (
-              <SidebarMenuItem key={to}>
-                <SidebarMenuButton
-                  asChild
-                  isActive={
-                    to === "/"
-                      ? location.pathname === to
-                      : location.pathname.startsWith(to)
-                  }
-                >
-                  <Link to={to} onClick={() => setOpenMobile(false)}>
-                    <Icon />
-                    <span>{label}</span>
+            {!viewer.jiraConfigured && (
+              <SidebarMenuItem>
+                <SidebarMenuButton asChild isActive={onSetup}>
+                  <Link
+                    to={jiraSetupPath}
+                    onClick={closeMobileSidebar}
+                    aria-current={onSetup ? "page" : undefined}
+                    aria-describedby="sidebar-connection-help"
+                  >
+                    <Plug />
+                    <span>Connect Jira</span>
                   </Link>
                 </SidebarMenuButton>
+                <p
+                  id="sidebar-connection-help"
+                  className="px-3 pt-1 pb-2 text-xs text-muted-foreground"
+                >
+                  Dashboard, Issues, and Boards require a Jira connection.
+                </p>
               </SidebarMenuItem>
-            ))}
+            )}
+            {destinations.map(({ to, Icon, label }) => {
+              const isIssues = to === "/issues"
+              const isSection = isIssues || to === "/boards"
+              const current =
+                Boolean(matchPath(to, pathname)) && !(isIssues && filterId)
+              const inSection =
+                isSection &&
+                Boolean(matchPath({ path: to, end: false }, pathname))
+              return (
+                <SidebarMenuItem key={to}>
+                  <SidebarMenuButton
+                    asChild
+                    isActive={
+                      current || (inSection && !(isIssues && activePin))
+                    }
+                    className={
+                      isIssues && activePin ? "font-medium" : undefined
+                    }
+                  >
+                    <Link
+                      to={to}
+                      aria-current={current ? "page" : undefined}
+                      onClick={closeMobileSidebar}
+                    >
+                      <Icon />
+                      <span>{label}</span>
+                    </Link>
+                  </SidebarMenuButton>
+                </SidebarMenuItem>
+              )
+            })}
           </SidebarMenu>
         </SidebarGroup>
-        {pinned.length > 0 && (
+        {viewer.jiraConfigured && (
           <SidebarGroup>
             <SidebarGroupLabel>Pinned filters</SidebarGroupLabel>
+            {filters.isPending && (
+              <div role="status" className="flex flex-col gap-2 px-3 py-2">
+                <span className="sr-only">Loading pinned filters</span>
+                <Skeleton className="h-4 w-3/4" />
+                <Skeleton className="h-4 w-1/2" />
+              </div>
+            )}
+            {filters.isError && (
+              <Alert variant="destructive" className="mb-2 gap-2 px-3">
+                <AlertTitle className="line-clamp-none whitespace-normal">
+                  Couldn’t load pinned filters
+                </AlertTitle>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="justify-self-start max-md:min-h-11"
+                  disabled={filters.isFetching}
+                  onClick={() => void filters.refetch()}
+                >
+                  {filters.isFetching ? "Retrying…" : "Retry"}
+                </Button>
+              </Alert>
+            )}
             <SidebarMenu>
               {pinned.map((filter) => (
                 <SidebarMenuItem key={filter.id}>
-                  <SidebarMenuButton asChild>
+                  <SidebarMenuButton
+                    asChild
+                    isActive={activePin === filter}
+                    tooltip={{
+                      children: filter.name,
+                      hidden: isMobile,
+                      className: "wrap-anywhere",
+                    }}
+                    className="max-md:items-start max-md:py-3 max-md:[&>span:last-child]:wrap-anywhere max-md:[&>span:last-child]:whitespace-normal max-md:[&>svg]:mt-0.5"
+                  >
                     <Link
                       to={`/issues?filter=${encodeURIComponent(filter.id)}`}
-                      onClick={() => setOpenMobile(false)}
+                      aria-current={activePin === filter ? "page" : undefined}
+                      onClick={closeMobileSidebar}
                     >
                       <Pin />
                       <span>{filter.name}</span>
@@ -136,50 +238,99 @@ function AppSidebar({ viewer }: { viewer: Viewer }) {
                   </SidebarMenuButton>
                 </SidebarMenuItem>
               ))}
+              <SidebarMenuItem>
+                <SidebarMenuButton
+                  asChild
+                  isActive={onSavedFilters}
+                  className="text-muted-foreground"
+                >
+                  <Link
+                    to={savedFiltersPath}
+                    aria-current={onSavedFilters ? "page" : undefined}
+                    onClick={closeMobileSidebar}
+                  >
+                    <Bookmark />
+                    <span>Manage saved filters</span>
+                  </Link>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
             </SidebarMenu>
           </SidebarGroup>
         )}
       </SidebarContent>
+      <SidebarSeparator />
       <SidebarFooter className="pb-3">
         <SidebarMenu>
           <SidebarMenuItem>
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <SidebarMenuButton size="lg">
-                  <UserAvatar
-                    size="sm"
-                    user={{
-                      displayName: viewer.name,
-                      avatarUrls: viewer.jiraProfile?.avatarUrls,
-                    }}
-                  />
-                  <span className="flex min-w-0 flex-1 flex-col items-start">
-                    <strong className="max-w-full truncate text-sm font-medium">
-                      {viewer.name}
-                    </strong>
-                    <span className="max-w-full truncate text-xs text-muted-foreground">
-                      {viewer.email}
-                    </span>
-                  </span>
-                  <ChevronDown />
-                </SidebarMenuButton>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="start" side="top">
-                <DropdownMenuGroup>
-                  <DropdownMenuItem asChild>
-                    <Link to="/settings?tab=account">
-                      <Settings2 />
-                      Account
-                    </Link>
-                  </DropdownMenuItem>
-                  <DropdownMenuItem onSelect={() => void logout()}>
-                    <LogOut />
-                    Sign out
-                  </DropdownMenuItem>
-                </DropdownMenuGroup>
-              </DropdownMenuContent>
-            </DropdownMenu>
+            <SidebarMenuButton
+              asChild
+              isActive={inSettings && !onSetup && !onSavedFilters}
+            >
+              <Link
+                to={settings.to}
+                aria-current={onConnections && !onSetup ? "page" : undefined}
+                onClick={closeMobileSidebar}
+              >
+                <Settings2 />
+                <span>{settings.label}</span>
+              </Link>
+            </SidebarMenuButton>
           </SidebarMenuItem>
+          {(isMobile || open) && (
+            <SidebarMenuItem>
+              <DropdownMenu modal={isMobile}>
+                <DropdownMenuTrigger asChild>
+                  <SidebarMenuButton size="lg">
+                    <UserAvatar
+                      size="sm"
+                      user={{
+                        displayName: viewer.name,
+                        avatarUrls: viewer.jiraProfile?.avatarUrls,
+                      }}
+                    />
+                    <span className="flex min-w-0 flex-1 flex-col items-start">
+                      <strong className="max-w-full truncate text-sm font-medium">
+                        {viewer.name}
+                      </strong>
+                      <span className="max-w-full truncate text-xs text-muted-foreground">
+                        {viewer.email}
+                      </span>
+                    </span>
+                    <ChevronDown />
+                  </SidebarMenuButton>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent
+                  align="start"
+                  side="top"
+                  onCloseAutoFocus={(event) => {
+                    if (isMobile && !openMobile) event.preventDefault()
+                  }}
+                >
+                  <DropdownMenuGroup>
+                    <DropdownMenuItem asChild className="max-md:min-h-11">
+                      <Link
+                        to="/settings?tab=account"
+                        aria-current={
+                          settingsTab === "account" ? "page" : undefined
+                        }
+                        onClick={closeMobileSidebar}
+                      >
+                        <Settings2 />
+                        Account
+                      </Link>
+                    </DropdownMenuItem>
+                    <DropdownMenuItem
+                      className="max-md:min-h-11"
+                      onSelect={() => void logout()}
+                    >
+                      <LogOut />
+                      Sign out
+                    </DropdownMenuItem>
+                  </DropdownMenuGroup>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </SidebarMenuItem>
+          )}
         </SidebarMenu>
       </SidebarFooter>
     </Sidebar>
@@ -309,7 +460,7 @@ export function AppShell() {
     location.pathname !== "/work-logs" &&
     !location.pathname.startsWith("/settings")
   )
-    return <Navigate to="/settings?tab=connections&onboarding=1" replace />
+    return <Navigate to={jiraSetupPath} replace />
   return (
     <SidebarProvider>
       <AppSidebar viewer={viewer.data} />
