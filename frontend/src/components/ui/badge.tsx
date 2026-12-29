@@ -9,6 +9,8 @@ const badgeVariants = cva(
     variants: {
       variant: {
         issueKey: "border-border text-brand",
+        plain:
+          "max-w-full border-0 px-0 font-normal text-muted-foreground [&>svg]:shrink-0",
         red: "bg-tone-red text-tone-red-foreground",
         amber: "bg-tone-amber text-tone-amber-foreground",
         blue: "bg-tone-blue text-tone-blue-foreground",

@@ -3,11 +3,11 @@ name: Unbloated Jira
 description: Visual system for the signed-out workspace
 colors:
   surface: "#ffffff"
-  ink: "#18181b"
-  muted-ink: "#66666e"
-  brand: "#6e5bf0"
-  sidebar: "#f4f4f2"
-  input: "#ececea"
+  ink: "#232326"
+  muted-ink: "#615f5a"
+  brand: "#5342b5"
+  sidebar: "#f3f2ef"
+  input: "#eeece7"
 typography:
   tagline:
     fontFamily: "Instrument Sans Variable, sans-serif"

@@ -21,7 +21,7 @@ import type { EditField, Issue, JiraUser, Node } from "@/lib/types"
 import { dateLabel, labelOf } from "@/lib/utils"
 import { ADF, toMarkdown } from "./adf"
 import { Priority } from "./issue-list"
-import { IssueTypeBadge } from "./issue-tones"
+import { IssueTypeLabel } from "./issue-tones"
 import { UserPicker } from "./user-picker"
 
 function record(value: unknown): Record<string, unknown> {
@@ -84,7 +84,7 @@ function PropertyValue({
     )
   if (field === "priority" && value) return <Priority name={labelOf(value)} />
   if (field === "issuetype" && value)
-    return <IssueTypeBadge name={labelOf(value)} />
+    return <IssueTypeLabel name={labelOf(value)} />
   if (Array.isArray(value) && value.length)
     return (
       <span className="flex min-w-0 flex-wrap gap-1">

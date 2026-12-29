@@ -47,11 +47,10 @@ import {
   type ColumnID,
 } from "./table-columns"
 import {
-  IssueTypeBadge,
+  IssueTypeLabel,
   priorityRank,
   statusTone,
   toneText,
-  type Tone,
 } from "./issue-tones"
 import { Nothing, SearchBox, UserAvatar } from "@/components/common"
 import { detailQuery, transitionQuery, useTransition } from "@/hooks/use-data"
@@ -200,15 +199,16 @@ export function StatusMenu({
 export function Priority({ name }: { name?: string }) {
   if (!name) return <span className="text-muted-foreground">—</span>
   const rank = priorityRank(name)
-  const tone: Tone = (["red", "amber", "blue", "gray", "gray"] as const)[rank]
   const Icon = rank < 2 ? ArrowUp : rank === 3 ? ArrowDown : Minus
   return (
-    <Badge variant={tone}>
+    <Badge variant="plain">
       <Icon
-        data-icon="inline-start"
-        className={rank === 1 ? "text-orange" : toneText[tone]}
+        aria-hidden="true"
+        className={cn(rank === 0 && toneText.red, rank === 1 && toneText.amber)}
       />
-      {name}
+      <span className="truncate" title={name}>
+        {name}
+      </span>
     </Badge>
   )
 }
@@ -286,7 +286,7 @@ function IssueCell({
       )
     case "type":
       return fields.issuetype ? (
-        <IssueTypeBadge name={fields.issuetype.name} />
+        <IssueTypeLabel name={fields.issuetype.name} />
       ) : (
         "—"
       )

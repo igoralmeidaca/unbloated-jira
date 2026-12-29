@@ -86,13 +86,6 @@ export function BoardsPage() {
   return boardId ? <Workspace key={boardId} boardId={boardId} /> : <Directory />
 }
 
-const boardTiles = [
-  "bg-lavender text-violet",
-  "bg-mint text-green",
-  "bg-sky text-blue",
-  "bg-peach text-orange",
-]
-
 function Directory() {
   usePageTitle("Boards")
   const { preferences, save } = usePreferences()
@@ -173,15 +166,10 @@ function Directory() {
                     <div className="flex items-center gap-1 pr-3">
                       <Link
                         to={`/boards/${board.id}`}
-                        className="flex min-w-0 flex-1 items-center gap-3 p-3 hover:bg-muted"
+                        className="flex min-w-0 flex-1 items-center gap-2 px-2 py-3 hover:bg-muted sm:gap-3 sm:px-3"
                       >
-                        <span
-                          className={cn(
-                            "grid size-9 shrink-0 place-items-center rounded-lg",
-                            boardTiles[board.id % boardTiles.length]
-                          )}
-                        >
-                          <Columns3 className="size-4" />
+                        <span className="grid size-7 shrink-0 place-items-center rounded-md bg-muted text-muted-foreground">
+                          <Columns3 aria-hidden="true" className="size-4" />
                         </span>
                         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                           <span className="truncate font-medium">
@@ -205,7 +193,10 @@ function Directory() {
                         <Badge variant="outline" className="capitalize">
                           {board.type}
                         </Badge>
-                        <ArrowUpRight className="size-4 shrink-0 text-muted-foreground" />
+                        <ArrowUpRight
+                          aria-hidden="true"
+                          className="hidden size-4 shrink-0 text-muted-foreground sm:block"
+                        />
                       </Link>
                       <Button
                         variant={pinned ? "brandSoft" : "ghost"}

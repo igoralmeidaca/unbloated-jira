@@ -1,14 +1,15 @@
+import { Bookmark, Bug, Circle, ListTree, SquareCheck, Zap } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import type { Status } from "@/lib/types"
 
 export type Tone = "green" | "amber" | "red" | "blue" | "violet" | "gray"
 
 export const toneText: Record<Tone, string> = {
-  green: "text-green",
-  amber: "text-amber",
-  red: "text-red",
-  blue: "text-blue",
-  violet: "text-violet",
+  green: "text-tone-green-foreground",
+  amber: "text-tone-amber-foreground",
+  red: "text-tone-red-foreground",
+  blue: "text-tone-blue-foreground",
+  violet: "text-tone-violet-foreground",
   gray: "text-tone-gray-foreground",
 }
 export const toneDot: Record<Tone, string> = {
@@ -44,14 +45,22 @@ export function priorityRank(name = "") {
   return 4
 }
 
-export function IssueTypeBadge({ name }: { name: string }) {
+const issueTypeIcons = new Map([
+  ["bug", <Bug aria-hidden="true" />],
+  ["story", <Bookmark aria-hidden="true" />],
+  ["epic", <Zap aria-hidden="true" />],
+  ["task", <SquareCheck aria-hidden="true" />],
+  ["subtask", <ListTree aria-hidden="true" />],
+])
+
+export function IssueTypeLabel({ name }: { name: string }) {
   const key = name.toLowerCase().replace(/[- ]/g, "")
-  const tones: Record<string, Tone> = {
-    bug: "red",
-    story: "green",
-    epic: "violet",
-    task: "blue",
-    subtask: "blue",
-  }
-  return <Badge variant={tones[key] ?? "gray"}>{name}</Badge>
+  return (
+    <Badge variant="plain">
+      {issueTypeIcons.get(key) ?? <Circle aria-hidden="true" />}
+      <span className="truncate" title={name}>
+        {name}
+      </span>
+    </Badge>
+  )
 }
