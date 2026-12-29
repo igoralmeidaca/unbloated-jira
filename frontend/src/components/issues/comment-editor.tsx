@@ -130,7 +130,7 @@ export function CommentEditor({
   user,
   label,
   action,
-  showHeader = true,
+  variant = "inline",
   initial,
   attachments,
   mediaIds,
@@ -144,7 +144,7 @@ export function CommentEditor({
   user: JiraUser
   label: string
   action: string
-  showHeader?: boolean
+  variant?: "inline" | "floating"
   initial?: Node
   attachments: Attachment[]
   mediaIds: Record<string, string>
@@ -154,6 +154,7 @@ export function CommentEditor({
   onUpload: (attachment: Attachment) => void
   onUploadFinished: () => void
 }) {
+  const floating = variant === "floating"
   const labelId = useId()
   const descriptionId = useId()
   const fileInput = useRef<HTMLInputElement>(null)
@@ -311,12 +312,12 @@ export function CommentEditor({
         }
       }}
     >
-      {showHeader && <UserAvatar user={user} size="sm" className="mt-1" />}
+      {!floating && <UserAvatar user={user} size="sm" className="mt-1" />}
       <FieldGroup className="min-w-0 flex-1 gap-2">
         <Field className="gap-1" data-disabled={saving}>
           <div
             id={labelId}
-            className={showHeader ? "text-sm font-medium" : "sr-only"}
+            className={floating ? "sr-only" : "text-sm font-medium"}
           >
             {label}
           </div>
@@ -395,7 +396,11 @@ export function CommentEditor({
               />
             )}
             <div
-              className="rounded-lg border bg-background shadow-xs"
+              className={cn(
+                "rounded-lg border bg-background shadow-xs",
+                floating &&
+                  "max-h-[clamp(6.5rem,calc(100svh-22rem),22rem)] overflow-y-auto"
+              )}
               onKeyDownCapture={mentions.onKeyDown}
             >
               <EditorContent editor={editor} />

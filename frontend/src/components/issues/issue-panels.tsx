@@ -493,22 +493,17 @@ export function CommentsPanel({
       <div
         ref={newCommentBar}
         hidden={Boolean(composer)}
-        className={cn(
-          "sticky bottom-0 z-20 bg-background pb-4",
-          !newCommentOpen && "pt-3"
-        )}
+        className="sticky bottom-0 z-20 bg-background pt-3 pb-4"
       >
         {newCommentOpen ? (
-          <div className="-mx-3 max-h-[min(36rem,calc(100svh-2rem))] overflow-y-auto px-3 pt-3 pb-1">
-            <CommentEditor
-              {...editorProps}
-              label="Add a comment"
-              action="Post comment"
-              showHeader={false}
-              onCancel={closeNewComment}
-              onSubmit={(body) => mutation.mutate({ kind: "new", body })}
-            />
-          </div>
+          <CommentEditor
+            {...editorProps}
+            label="Add a comment"
+            action="Post comment"
+            variant="floating"
+            onCancel={closeNewComment}
+            onSubmit={(body) => mutation.mutate({ kind: "new", body })}
+          />
         ) : !composer ? (
           <Button
             ref={newCommentTrigger}
