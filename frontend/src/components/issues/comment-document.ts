@@ -7,7 +7,7 @@ import {
 } from "@tiptap/core"
 import { attachmentPath } from "@/lib/api"
 import type { Attachment, Node } from "@/lib/types"
-import { mediaAttachment } from "./adf"
+import { codeBlockText, mediaAttachment } from "./adf"
 import { previewable } from "./lightbox"
 
 const blockTypes = new Set([
@@ -69,7 +69,7 @@ function toEditor(
     toEditor(child, attachments, mediaIds, childrenInline)
   )
   if (node.type === "codeBlock") {
-    const text = node.content?.map((child) => child.text ?? "").join("") ?? ""
+    const text = codeBlockText(node)
     content = text ? [{ type: "text", text }] : undefined
   }
   if (node.type === "doc" && !content?.length) content = [{ type: "paragraph" }]

@@ -286,7 +286,7 @@
   .adf blockquote {
     @apply border-l-2 border-border pl-4 text-muted-foreground;
   }
-  .adf pre {
+  .adf pre:not([data-slot="code-block-content"]) {
     @apply overflow-x-auto rounded-md bg-muted p-3 font-mono text-xs;
   }
   .adf :not(pre) > code {

@@ -5,8 +5,18 @@ import { Lightbox, previewable } from "./lightbox"
 import { useState } from "react"
 import { Fragment, type ReactNode } from "react"
 import { Badge } from "@/components/ui/badge"
+import {
+  CodeBlock,
+  CodeBlockActions,
+  CodeBlockContent,
+  CodeBlockCopyButton,
+  CodeBlockHeader,
+  CodeBlockLine,
+  CodeBlockTitle,
+} from "@/components/ui/code-block"
 import { Separator } from "@/components/ui/separator"
 import { Table, TableBody, TableCell, TableRow } from "@/components/ui/table"
+import { useHighlightedCode } from "@/hooks/use-highlighted-code"
 import { attachmentPath } from "@/lib/api"
 import type { Attachment, Node } from "@/lib/types"
 
@@ -104,11 +114,7 @@ function render(
     case "rule":
       return <Separator />
     case "codeBlock":
-      return (
-        <pre>
-          <code>{node.content?.map((child) => child.text).join("")}</code>
-        </pre>
-      )
+      return <ADFCodeBlock node={node} />
     case "table":
       return (
         <div className="overflow-auto rounded-lg border">
@@ -234,6 +240,38 @@ function render(
   }
 }
 
+export function codeBlockText(node: Node) {
+  return (
+    node.content
+      ?.map((child) => (child.type === "hardBreak" ? "\n" : child.text))
+      .join("") ?? ""
+  )
+}
+
+function ADFCodeBlock({ node }: { node: Node }) {
+  const code = codeBlockText(node)
+  const language = attr(node, "language").trim()
+  const lines = useHighlightedCode(code, language)
+
+  return (
+    <CodeBlock size="sm">
+      <CodeBlockHeader>
+        <CodeBlockTitle>{language || "Code"}</CodeBlockTitle>
+        <CodeBlockActions>
+          <CodeBlockCopyButton type="button" value={code} />
+        </CodeBlockActions>
+      </CodeBlockHeader>
+      <CodeBlockContent>
+        {lines
+          ? lines.map((line, index) => (
+              <CodeBlockLine key={index}>{line}</CodeBlockLine>
+            ))
+          : code.replace(/\r\n?/g, "\n").replace(/\n$/, "")}
+      </CodeBlockContent>
+    </CodeBlock>
+  )
+}
+
 export function ADF({
   document,
   attachments = [],
@@ -307,7 +345,7 @@ export function toMarkdown(
     case "rule":
       return "---"
     case "codeBlock": {
-      const code = node.content?.map((child) => child.text).join("") ?? ""
+      const code = codeBlockText(node)
       const fence = "`".repeat(
         Math.max(2, ...(code.match(/`+/g) ?? []).map((run) => run.length)) + 1
       )
