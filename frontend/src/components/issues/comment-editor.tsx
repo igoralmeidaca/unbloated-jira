@@ -23,6 +23,7 @@ import { Button } from "@/components/ui/button"
 import { Field, FieldDescription, FieldGroup } from "@/components/ui/field"
 import { ShineBorder } from "@/components/ui/shine-border"
 import { Spinner } from "@/components/ui/spinner"
+import { usePreferences } from "@/hooks/use-preferences"
 import { api, issuePath } from "@/lib/api"
 import type { Attachment, JiraUser, Node } from "@/lib/types"
 import { cn } from "@/lib/utils"
@@ -188,7 +189,11 @@ export function CommentEditor({
     selector: ({ editor }) =>
       !!editor && hasCommentContent(adfDocument(editor.getJSON())),
   })
-  const shineActive = focused || composerFocused || canSubmit
+  const { preferences } = usePreferences()
+  const shineActive =
+    !preferences.isPending &&
+    preferences.data?.commentEditorRainbow !== false &&
+    (focused || composerFocused || canSubmit)
   const mentions = useCommentMentions(editor, focused && !saving)
 
   async function upload(

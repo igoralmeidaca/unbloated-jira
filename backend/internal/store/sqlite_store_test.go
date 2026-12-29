@@ -190,8 +190,11 @@ func TestPreferencesMigrateAndRemainUserScoped(t *testing.T) {
 		t.Fatal(err)
 	}
 	legacy, err := db.Preferences(ctx, "alice")
-	if err != nil || len(legacy.PinnedBoards) != 0 || legacy.Columns.Widths == nil || !legacy.GroupWorkLogsByDay || !legacy.BeamAnimations {
+	if err != nil || len(legacy.PinnedBoards) != 0 || legacy.Columns.Widths == nil || !legacy.GroupWorkLogsByDay {
 		t.Fatalf("legacy preferences: %+v %v", legacy, err)
+	}
+	if !legacy.BeamAnimations || !legacy.CommentEditorRainbow {
+		t.Fatalf("legacy appearance effects should default to enabled: %+v", legacy)
 	}
 	if legacy.CollapsedDetailCards.Properties || legacy.CollapsedDetailCards.MergeRequests || legacy.CollapsedDetailCards.TimeTracking {
 		t.Fatalf("legacy detail cards should default to expanded: %+v", legacy.CollapsedDetailCards)
@@ -204,19 +207,23 @@ func TestPreferencesMigrateAndRemainUserScoped(t *testing.T) {
 	first, err := db.SavePreferences(ctx, "alice", PreferenceUpdate{
 		PinnedBoards: &pins, BoardViews: map[string]string{"7": "kanban"}, GroupWorkLogsByDay: &disabled, BeamAnimations: &disabled,
 	})
-	if err != nil || len(first.PinnedBoards) != 1 || first.GroupWorkLogsByDay || !first.GroupByStatus || first.BeamAnimations {
+	if err != nil || len(first.PinnedBoards) != 1 || first.GroupWorkLogsByDay || !first.GroupByStatus ||
+		first.BeamAnimations || !first.CommentEditorRainbow {
 		t.Fatalf("saving migrated preferences: %+v %v", first, err)
 	}
 	second, err := db.SavePreferences(ctx, "alice", PreferenceUpdate{
-		Columns:    &TableColumns{Order: []string{"reporter", "issue"}, Hidden: []string{"status"}, Widths: map[string]int{"reporter": 180}},
-		BoardViews: map[string]string{"9": "list"},
+		Columns:              &TableColumns{Order: []string{"reporter", "issue"}, Hidden: []string{"status"}, Widths: map[string]int{"reporter": 180}},
+		BoardViews:           map[string]string{"9": "list"},
+		CommentEditorRainbow: &disabled,
 	})
 	if err != nil || second.BoardViews["7"] != "kanban" || second.BoardViews["9"] != "list" ||
-		len(second.PinnedBoards) != 1 || second.Columns.Order[0] != "reporter" || second.Columns.Widths["reporter"] != 180 || second.GroupWorkLogsByDay || second.BeamAnimations {
+		len(second.PinnedBoards) != 1 || second.Columns.Order[0] != "reporter" || second.Columns.Widths["reporter"] != 180 ||
+		second.GroupWorkLogsByDay || second.BeamAnimations || second.CommentEditorRainbow {
 		t.Fatalf("partial update lost preferences: %+v %v", second, err)
 	}
 	bob, err := db.Preferences(ctx, "bob")
-	if err != nil || len(bob.BoardViews) != 0 || len(bob.PinnedBoards) != 0 || len(bob.Columns.Order) != 0 || !bob.GroupWorkLogsByDay || !bob.BeamAnimations {
+	if err != nil || len(bob.BoardViews) != 0 || len(bob.PinnedBoards) != 0 || len(bob.Columns.Order) != 0 ||
+		!bob.GroupWorkLogsByDay || !bob.BeamAnimations || !bob.CommentEditorRainbow {
 		t.Fatalf("preferences leaked across users: %+v %v", bob, err)
 	}
 	if _, err := db.SavePreferences(ctx, "alice", PreferenceUpdate{BoardViews: map[string]string{"7": "calendar"}}); !errors.Is(err, ErrInvalid) {

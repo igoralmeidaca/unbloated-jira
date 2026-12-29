@@ -47,6 +47,7 @@ type Preferences struct {
 	GroupWorkLogsByDay   bool                   `json:"groupWorkLogsByDay"`
 	GroupByStatus        bool                   `json:"groupByStatus"`
 	BeamAnimations       bool                   `json:"beamAnimations"`
+	CommentEditorRainbow bool                   `json:"commentEditorRainbow"`
 	CollapsedDetailCards CollapsedDetailCards   `json:"collapsedDetailCards"`
 	PinnedDetailCards    PinnedDetailCards      `json:"pinnedDetailCards"`
 }
@@ -59,6 +60,7 @@ type PreferenceUpdate struct {
 	GroupWorkLogsByDay   *bool                       `json:"groupWorkLogsByDay"`
 	GroupByStatus        *bool                       `json:"groupByStatus"`
 	BeamAnimations       *bool                       `json:"beamAnimations"`
+	CommentEditorRainbow *bool                       `json:"commentEditorRainbow"`
 	CollapsedDetailCards *CollapsedDetailCardsUpdate `json:"collapsedDetailCards"`
 	PinnedDetailCards    *PinnedDetailCardsUpdate    `json:"pinnedDetailCards"`
 }
@@ -67,15 +69,16 @@ const readPreferences = "SELECT preferences FROM user_preferences WHERE user_id=
 
 func scanPreferences(row *sql.Row) (Preferences, error) {
 	prefs := Preferences{
-		Columns:            TableColumns{Order: []string{}, Hidden: []string{}, Widths: map[string]int{}},
-		PinnedBoards:       []string{},
-		BoardViews:         map[string]string{},
-		IssueTemplates:     map[string]string{},
-		TimeTracking:       TimeTrackingPreference{EstimateField: "timeoriginalestimate", SpentField: "timespent"},
-		GroupByStatus:      true,
-		GroupWorkLogsByDay: true,
-		BeamAnimations:     true,
-		PinnedDetailCards:  PinnedDetailCards{Properties: true, MergeRequests: true, TimeTracking: true},
+		Columns:              TableColumns{Order: []string{}, Hidden: []string{}, Widths: map[string]int{}},
+		PinnedBoards:         []string{},
+		BoardViews:           map[string]string{},
+		IssueTemplates:       map[string]string{},
+		TimeTracking:         TimeTrackingPreference{EstimateField: "timeoriginalestimate", SpentField: "timespent"},
+		GroupByStatus:        true,
+		GroupWorkLogsByDay:   true,
+		BeamAnimations:       true,
+		CommentEditorRainbow: true,
+		PinnedDetailCards:    PinnedDetailCards{Properties: true, MergeRequests: true, TimeTracking: true},
 	}
 	var raw []byte
 	err := row.Scan(&raw)
@@ -150,6 +153,9 @@ func (s *SQLite) SavePreferences(ctx context.Context, user string, update Prefer
 		}
 		if update.BeamAnimations != nil {
 			prefs.BeamAnimations = *update.BeamAnimations
+		}
+		if update.CommentEditorRainbow != nil {
+			prefs.CommentEditorRainbow = *update.CommentEditorRainbow
 		}
 		if update.PinnedDetailCards != nil {
 			if update.PinnedDetailCards.Properties != nil {

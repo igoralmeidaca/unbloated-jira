@@ -63,6 +63,7 @@ const tabs = [
   ["connections", "Connections"],
   ["templates", "Field templates"],
   ["filters", "Saved filters"],
+  ["appearance", "Appearance"],
   ["developer", "Developer"],
   ["account", "Account"],
 ] as const
@@ -135,11 +136,13 @@ export function SettingsPage() {
             </Card>
           )}
         </TabsContent>
+        <TabsContent value="appearance">
+          {tab === "appearance" && <AppearanceSettings />}
+        </TabsContent>
         <TabsContent value="developer">
           <DeveloperSettings />
         </TabsContent>
-        <TabsContent value="account" className="flex flex-col gap-5">
-          <AppearanceSettings />
+        <TabsContent value="account">
           <Account viewer={viewer.data} />
         </TabsContent>
       </Tabs>
@@ -1062,6 +1065,19 @@ function AppearanceSettings() {
                 disabled={save.isPending}
                 onCheckedChange={(beamAnimations) =>
                   save.mutate({ beamAnimations })
+                }
+              />
+            </Field>
+            <Field orientation="horizontal">
+              <FieldLabel htmlFor="comment-editor-rainbow">
+                Comment editor rainbow effect
+              </FieldLabel>
+              <Switch
+                id="comment-editor-rainbow"
+                checked={preferences.data.commentEditorRainbow !== false}
+                disabled={save.isPending}
+                onCheckedChange={(commentEditorRainbow) =>
+                  save.mutate({ commentEditorRainbow })
                 }
               />
             </Field>

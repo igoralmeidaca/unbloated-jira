@@ -31,6 +31,7 @@ export interface Preferences {
   groupByStatus: boolean
   groupWorkLogsByDay: boolean
   beamAnimations: boolean
+  commentEditorRainbow: boolean
   pinnedDetailCards: PinnedDetailCards
   collapsedDetailCards: CollapsedDetailCards
 }
