@@ -13,7 +13,7 @@ All the issues. None of the bloat.
 - `frontend/` contains the React, TypeScript, Vite, Tailwind v4 and shadcn/ui SPA. Follow the shadcn skill. Use semantic tokens, gap utilities, `FieldGroup` and `Field` for forms, grouped items, and `Skeleton`, `Empty` and `Alert` for feedback. Use TanStack Query for server state and React Router for navigation.
 - Issue detail sidebar cards (`Properties`, `Merge requests`, `Time tracking`) share the tray-card pattern (`rounded-2xl border bg-tray p-1.5`, collapsible header, pin toggle, quick settings `Sheet`, inner `rounded-xl border bg-card`). `Merge requests` is hidden when GitLab is unconfigured and, with `autoFind` disabled by default, starts collapsed per ticket and loads on demand when expanded.
 - Settings tabs are `Connections` (`?tab=connections`, aliasing legacy `?tab=jira`), `Field templates`, `Saved filters`, `Developer`, and `Account`. Rich comments use Tiptap converted to/from Jira ADF with threaded replies and attachments; charts use Recharts via shadcn's `Chart` wrapper.
-- Ticket creation, Timeline and Calendar are outside the v1 scope.
+- Ticket creation, Timeline, Calendar, and mobile layout/support are outside the v1 scope (desktop-only UI — do not spend time checking or fixing mobile viewports).
 
 ## Development
 
